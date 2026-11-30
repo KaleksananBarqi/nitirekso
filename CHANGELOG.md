@@ -3,6 +3,21 @@
 Semua perubahan penting pada proyek **Aplikasi Trading Journal Otomatis** dicatat di file ini.
 Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menganut [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.13.0] - 2026-11-30
+
+### ✨ Fitur Baru
+- **Identitas Visual & Logo Baru nitirekso:** Logo dan ikon aplikasi kini hadir dengan tampilan buku jurnal modern yang lebih bersih dan tajam di seluruh perangkat Windows, macOS, Linux, dan Android.
+- **Tema Bawaan Baru (nitirekso Obsidian & Kertas Editorial):** Tampilan gelap dan terang bawaan kini menggunakan palet warna monokrom hangat dengan aksen kuningan lembut yang lebih nyaman di mata saat mengevaluasi jurnal. Pengguna tema gelap bawaan sebelumnya akan beralih otomatis ke tema baru ini, dan tetap bebas memilih kembali tema lama kapan saja di Pengaturan.
+- **Desain Baru Kartu Share PnL & Analitik:** Kartu hasil trading yang kamu bagikan kini tampil jauh lebih rapi, elegan, dan profesional tanpa elemen dekoratif berlebihan, lengkap dengan pilihan latar baru **nitirekso Signature** serta garis aksen tegas untuk bagian *Trade Thesis* dan *Post-Trade Review*.
+
+### ⚡ Peningkatan
+- **Hasil Ekspor Kartu Share Sama Persis dengan Pratinjau:** Font khusus kartu kini sudah terpasang langsung di dalam aplikasi sehingga tampilan angka dan teks pada gambar maupun video hasil ekspor tetap seragam, rapi, dan bisa digunakan sepenuhnya tanpa koneksi internet.
+- **Ringkasan Catatan Trading Lebih Proporsional:** Saat mode teks ringkas aktif di Kartu Share, spasi kosong berlebih pada catatan otomatis dirapikan agar seluruh informasi penting tetap enak dibaca, sementara mode teks penuh tetap mempertahankan susunan paragraf aslimu.
+- **Dukungan Penuh Bahasa pada Kartu Share:** Seluruh label di Kartu Share PnL dan Analitik kini otomatis mengikuti pilihan bahasa aplikasimu (Basa Jawa, Bahasa Indonesia, atau English).
+- **Pembaruan Tampilan Halaman Resmi:** Halaman web resmi nitirekso kini diselaraskan dengan identitas visual dan warna baru untuk pengalaman yang konsisten dari situs hingga aplikasi.
+
+---
+
 ## [1.12.1] - 2026-11-25
 
 ### 🐛 Perbaikan Bug
