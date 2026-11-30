@@ -1,4 +1,6 @@
 export * from './types'
+export * from './fonts'
+export * from './text-format'
 export * from './card-canvas-engine'
 export * from './card-spec-builder'
 export * from './dimming-style'

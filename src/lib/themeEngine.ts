@@ -1,8 +1,8 @@
 /**
  * Unified Theme Engine untuk nitirekso (ADR-0005).
  *
- * Menyatukan polaritas gelap/terang, 34 Theme Preset bawaan (32 tema Jawa dari warna.md
- * selaras dengan ekosistem trawangan + 2 tema bawaan nitirekso), serta tema kustom pengguna.
+ * Menyatukan polaritas gelap/terang, 35 Theme Preset bawaan (32 tema Jawa dari warna.md
+ * selaras dengan ekosistem trawangan + 3 tema bawaan nitirekso), serta tema kustom pengguna.
  *
  * Seluruh token permukaan (`--bg-shell`, `--background`, `--card`, `--secondary`, `--muted`,
  * `--border`) dan kontras teks (`--foreground`, `--primary-foreground`, `--profit`, `--loss`)
@@ -38,8 +38,9 @@ export interface CustomThemeInput {
     polarity?: ThemePolarity
 }
 
-export const DEFAULT_DARK_PRESET_ID = 'obsidian_amethyst'
+export const DEFAULT_DARK_PRESET_ID = 'nitirekso_obsidian'
 export const DEFAULT_LIGHT_PRESET_ID = 'kertas_editorial'
+export const LEGACY_DEFAULT_DARK_PRESET_ID = 'obsidian_amethyst'
 
 const LEGACY_REMOVED_BUILTIN_IDS = new Set([
     'cyberpunk-neon',
@@ -58,7 +59,7 @@ interface Rgb {
     b: number
 }
 
-export function normalizeHex(hex: string, fallback = '#0C0B14'): string {
+export function normalizeHex(hex: string, fallback = '#0B0B0D'): string {
     const clean = hex.trim().replace(/^#/, '')
     if (/^[0-9a-fA-F]{3}$/.test(clean)) {
         return (
@@ -212,11 +213,23 @@ function createBuiltInPreset(seed: PresetSeed, index: number): ThemePreset {
  * - 13 Preset Jawa Mode Gelap (dari warna.md, selaras Trawangan)
  */
 const PRESET_SEEDS: PresetSeed[] = [
-    // --- 2 Tema Bawaan nitirekso ---
+    // --- 3 Tema Bawaan nitirekso (Signature v2 + Obsidian Amethyst klasik) ---
     {
         id: DEFAULT_DARK_PRESET_ID,
+        name: 'nitirekso Obsidian',
+        description: 'Tema gelap signature nitirekso v2 bernuansa Deep Obsidian, Warm Ivory, dan aksen Warm Brass',
+        polarity: 'dark',
+        background: '#0B0B0D',
+        card: '#141416',
+        foreground: '#EAE6DF',
+        primary: '#D4A359',
+        profit: '#10B981',
+        loss: '#F43F5E'
+    },
+    {
+        id: LEGACY_DEFAULT_DARK_PRESET_ID,
         name: 'Obsidian Amethyst',
-        description: 'Tema gelap bawaan nitirekso dengan aksen Royal Amethyst',
+        description: 'Tema gelap klasik nitirekso v1 dengan aksen Royal Amethyst',
         polarity: 'dark',
         background: '#0C0B14',
         card: '#151322',
@@ -228,12 +241,12 @@ const PRESET_SEEDS: PresetSeed[] = [
     {
         id: DEFAULT_LIGHT_PRESET_ID,
         name: 'Kertas Editorial',
-        description: 'Tema terang bawaan nitirekso bernuansa kertas bersih dan tenang',
+        description: 'Tema terang signature nitirekso v2 bernuansa kertas editorial hangat dan aksen Warm Brass',
         polarity: 'light',
-        background: '#F5F5F7',
-        card: '#FFFFFF',
-        foreground: '#1D1D1F',
-        primary: '#7E22CE',
+        background: '#F6F3EC',
+        card: '#FAF8F4',
+        foreground: '#141416',
+        primary: '#7C5819',
         profit: '#047857',
         loss: '#B91C1C'
     },
@@ -781,6 +794,7 @@ const LS_COLORBLIND = 'trading-journal-colorblind'
 const LS_ACTIVE_PRESET = 'nitirekso-active-theme-preset'
 const LS_DARK_PRESET = 'nitirekso-dark-theme-preset'
 const LS_LIGHT_PRESET = 'nitirekso-light-theme-preset'
+const LS_THEME_V2_MIGRATED = 'nitirekso-theme-v2-migrated'
 
 function safeGetLs(key: string): string | null {
     try {
@@ -803,13 +817,22 @@ function prefersSystemDark(): boolean {
     return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
+function readInitialPresetId(key: string, fallback: string): string {
+    const raw = safeGetLs(key)
+    if (!raw) return fallback
+    if (raw === LEGACY_DEFAULT_DARK_PRESET_ID && safeGetLs(LS_THEME_V2_MIGRATED) !== 'true') {
+        return DEFAULT_DARK_PRESET_ID
+    }
+    return raw
+}
+
 let state: ThemeEngineState = {
     mode: (() => {
         const stored = safeGetLs(LS_THEME_MODE)
         return stored === 'dark' || stored === 'light' || stored === 'system' ? stored : 'dark'
     })(),
-    activePresetId: safeGetLs(LS_ACTIVE_PRESET) || DEFAULT_DARK_PRESET_ID,
-    darkPresetId: safeGetLs(LS_DARK_PRESET) || DEFAULT_DARK_PRESET_ID,
+    activePresetId: readInitialPresetId(LS_ACTIVE_PRESET, DEFAULT_DARK_PRESET_ID),
+    darkPresetId: readInitialPresetId(LS_DARK_PRESET, DEFAULT_DARK_PRESET_ID),
     lightPresetId: safeGetLs(LS_LIGHT_PRESET) || DEFAULT_LIGHT_PRESET_ID,
     colorblindSafe: safeGetLs(LS_COLORBLIND) === 'true',
     customPresets: []
@@ -953,12 +976,12 @@ function buildNormalizedCustomPreset(params: {
     loss?: string
     createdAt: number
 }): ThemePreset {
-    const bg = normalizeHex(params.background || '#0C0B14')
+    const bg = normalizeHex(params.background || '#0B0B0D')
     const polarity: ThemePolarity = params.polarity ?? (isDarkColor(bg) ? 'dark' : 'light')
     const card = normalizeHex(
-        params.card || (polarity === 'dark' ? mixColors(bg, '#FFFFFF', 0.06) : '#FFFFFF')
+        params.card || (polarity === 'dark' ? mixColors(bg, '#FFFFFF', 0.06) : '#FAF8F4')
     )
-    const fg = normalizeHex(params.foreground || (polarity === 'dark' ? '#F8F7FC' : '#1D1D1F'))
+    const fg = normalizeHex(params.foreground || (polarity === 'dark' ? '#EAE6DF' : '#141416'))
 
     return {
         id: params.id,
@@ -968,7 +991,7 @@ function buildNormalizedCustomPreset(params: {
         background: bg,
         card,
         foreground: ensureReadableColor(fg, card, 4.6),
-        primary: normalizeHex(params.primary || '#9333EA'),
+        primary: normalizeHex(params.primary || '#D4A359'),
         profit: normalizeHex(params.profit || '#10B981'),
         loss: normalizeHex(params.loss || '#F43F5E'),
         isBuiltin: false,
@@ -1093,6 +1116,36 @@ export function hydrateThemeEngineFromSettings(settings: Record<string, unknown>
     } else if (rawActive === null) {
         state.activePresetId = state.mode === 'light' ? DEFAULT_LIGHT_PRESET_ID : DEFAULT_DARK_PRESET_ID
         safeSetLs(LS_ACTIVE_PRESET, state.activePresetId)
+    }
+
+    // Migrasi paksa satu kali: pengguna lama di default v1 (`obsidian_amethyst`)
+    // otomatis beralih ke signature v2 (`nitirekso_obsidian`), tetapi tetap bebas
+    // memilih kembali `obsidian_amethyst` di Pengaturan sesudahnya.
+    const alreadyMigrated =
+        settings.themeSignatureV2Migrated === true || safeGetLs(LS_THEME_V2_MIGRATED) === 'true'
+    if (!alreadyMigrated) {
+        let migrated = false
+        if (state.darkPresetId === LEGACY_DEFAULT_DARK_PRESET_ID) {
+            state.darkPresetId = DEFAULT_DARK_PRESET_ID
+            safeSetLs(LS_DARK_PRESET, state.darkPresetId)
+            migrated = true
+        }
+        if (state.activePresetId === LEGACY_DEFAULT_DARK_PRESET_ID) {
+            state.activePresetId = DEFAULT_DARK_PRESET_ID
+            safeSetLs(LS_ACTIVE_PRESET, state.activePresetId)
+            migrated = true
+        }
+        safeSetLs(LS_THEME_V2_MIGRATED, 'true')
+        if (migrated) {
+            persistPatch({
+                themeSignatureV2Migrated: true,
+                activeThemePresetId: state.activePresetId,
+                activeCustomColorSchemeId: state.activePresetId,
+                darkThemePresetId: state.darkPresetId
+            })
+        } else {
+            persistPatch({ themeSignatureV2Migrated: true })
+        }
     }
 
     syncDomWithThemeEngine()

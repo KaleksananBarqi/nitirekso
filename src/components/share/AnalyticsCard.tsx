@@ -4,7 +4,9 @@ import type { DrawdownResult, SanitizedPoint } from '../../lib/analytics/types'
 import { formatDate, formatPnl, formatRatio } from '../../lib/format'
 import { cn } from '../../lib/utils'
 import { useHidePnl } from '../../hooks/useHidePnl'
+import { useI18n } from '../../lib/i18n'
 import type { BgTemplate } from '../../lib/shareSettings'
+import { formatShareNoteText, SHARE_FONT_MONO, SHARE_FONT_SANS } from '../../lib/share'
 import type { CardAspectRatio } from '../ShareAnalyticsModal'
 
 export interface AnalyticsCardProps {
@@ -64,6 +66,7 @@ export function AnalyticsCard({
     aspectRatio
 }: AnalyticsCardProps): React.JSX.Element {
     const { hidePnl } = useHidePnl()
+    const { t } = useI18n()
     const isTransparentMode = !isCustomBgActive && bg.isTransparent
 
     // Render SVG Kurva Sederhana untuk Live Preview
@@ -87,11 +90,12 @@ export function AnalyticsCard({
     return (
         <div
             className={cn(
-                "relative overflow-hidden transition-all duration-200 select-none text-white font-sans",
+                "relative overflow-hidden transition-all duration-200 select-none text-white",
                 aspectRatio === '16:9' ? 'aspect-[16/9]' : aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[4/5]'
             )}
             style={{
-                borderRadius: 22,
+                borderRadius: 20,
+                fontFamily: SHARE_FONT_SANS,
                 padding: aspectRatio === '16:9' ? '20px 24px 16px' : '22px 24px 18px',
                 background: isCustomBgActive
                     ? 'transparent'
@@ -122,23 +126,26 @@ export function AnalyticsCard({
 
             <div className="relative z-10 flex flex-col justify-between h-full gap-2">
                 {/* Header */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-start justify-between pb-2 border-b border-white/10">
                     <div>
-                        <div className="flex items-baseline gap-1.5">
-                            <span className="text-lg font-black tracking-wider" style={{ color: accent }}>
+                        <div className="flex items-baseline gap-2">
+                            <span className="text-base font-bold tracking-tight" style={{ color: accent }}>
                                 {brandTitle}
                             </span>
-                            <span className="text-xs font-light text-white/60 tracking-wider">
+                            <span className="text-xs font-normal text-white/60">
                                 {brandSubtitle}
                             </span>
                         </div>
-                        <p className="text-[10px] text-white/50">{periodLabel}</p>
+                        <p className="text-[11px] text-white/55 mt-0.5">{periodLabel}</p>
                     </div>
 
                     <div className="flex items-center gap-1.5">
                         {showReferral && activeReferral && (
-                            <span className="text-[9px] font-bold text-sky-400 bg-sky-500/15 px-2 py-0.5 rounded border border-sky-400/30">
-                                REF: {activeReferral}
+                            <span
+                                className="text-[11px] font-normal text-white/70"
+                                style={{ fontFamily: SHARE_FONT_MONO }}
+                            >
+                                {t('share.card.ref')}: {activeReferral}
                             </span>
                         )}
                     </div>
@@ -147,19 +154,25 @@ export function AnalyticsCard({
                 {/* Hero Stat Box */}
                 <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 flex items-center justify-between">
                     <div>
-                        <span className="text-[9px] uppercase font-semibold text-white/50 tracking-wider">Total Net Profit</span>
-                        <div className="text-xl font-black tabular-nums mt-0.5" style={{ color: isProfit ? '#4ade80' : '#f87171' }}>
+                        <span className="text-[11px] font-normal text-white/60">{t('share.card.totalNetProfit')}</span>
+                        <div
+                            className="text-xl font-bold tabular-nums mt-0.5"
+                            style={{ color: isProfit ? '#34d399' : '#fb7185', fontFamily: SHARE_FONT_MONO }}
+                        >
                             {hideNominal || hidePnl
                                 ? (isProfit ? '+••••' : '-••••')
                                 : `${isProfit ? '+' : ''}${formatPnl(summary.netPnlTotal)} USDT`}
                         </div>
                     </div>
                     <div
-                        className="rounded-lg p-2 text-center border"
+                        className="rounded-lg px-3 py-1.5 text-center border"
                         style={{ background: `${accent}18`, borderColor: `${accent}44` }}
                     >
-                        <span className="text-[9px] uppercase font-bold text-white/60 block">Win Rate</span>
-                        <span className="text-base font-black" style={{ color: accent }}>
+                        <span className="text-[10px] font-normal text-white/65 block">Win Rate</span>
+                        <span
+                            className="text-base font-bold tabular-nums"
+                            style={{ color: accent, fontFamily: SHARE_FONT_MONO }}
+                        >
                             {summary.winRate !== null ? (summary.winRate * 100).toFixed(1) : '0.0'}%
                         </span>
                     </div>
@@ -196,54 +209,57 @@ export function AnalyticsCard({
                     "grid gap-1.5 text-left",
                     aspectRatio === '4:5' ? "grid-cols-2" : "grid-cols-4"
                 )}>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Total Trades</span>
-                        <span className="text-[11px] font-bold text-white">{summary.totalTrades} ({summary.wins}W/{summary.losses}L)</span>
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Total Trades</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>{summary.totalTrades} ({summary.wins}W/{summary.losses}L)</span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Profit Factor</span>
-                        <span className="text-[11px] font-bold text-white">{summary.profitFactor !== Number.POSITIVE_INFINITY ? formatRatio(summary.profitFactor) : '∞'}</span>
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Profit Factor</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>{summary.profitFactor !== Number.POSITIVE_INFINITY ? formatRatio(summary.profitFactor) : '∞'}</span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Total R</span>
-                        <span className="text-[11px] font-bold text-white">
-                            {summary.totalR !== null ? `${summary.totalR >= 0 ? '+' : ''}${summary.totalR.toFixed(2)} R` : '—'}
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Total R</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                            {summary.totalR !== null ? `${summary.totalR >= 0 ? '+' : ''}${summary.totalR.toFixed(2)} R` : '-'}
                         </span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Expectancy (R)</span>
-                        <span className="text-[11px] font-bold text-white">
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Expectancy (R)</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
                             {summary.expectancyR !== null
                                 ? `${summary.expectancyR >= 0 ? '+' : ''}${summary.expectancyR.toFixed(2)} R`
-                                : (hideNominal || hidePnl ? '••••' : (summary.expectancy !== null ? `${formatPnl(summary.expectancy)} USDT` : '—'))}
+                                : (hideNominal || hidePnl ? '••••' : (summary.expectancy !== null ? `${formatPnl(summary.expectancy)} USDT` : '-'))}
                         </span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Recovery Factor</span>
-                        <span className="text-[11px] font-bold text-white">
-                            {summary.recoveryFactor !== null ? (!Number.isFinite(summary.recoveryFactor) ? '∞' : summary.recoveryFactor.toFixed(2)) : '—'}
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Recovery Factor</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                            {summary.recoveryFactor !== null ? (!Number.isFinite(summary.recoveryFactor) ? '∞' : summary.recoveryFactor.toFixed(2)) : '-'}
                         </span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Max Streak</span>
-                        <span className="text-[11px] font-bold text-white">{summary.maxConsecutiveWins}W / {summary.maxConsecutiveLosses}L</span>
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Max Streak</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>{summary.maxConsecutiveWins}W / {summary.maxConsecutiveLosses}L</span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Max Drawdown</span>
-                        <span className="text-[11px] font-bold text-white">
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Max Drawdown</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
                             {hideNominal || hidePnl ? '••••' : `${formatPnl(drawdown.maxDrawdown)} USDT`}
                         </span>
                     </div>
-                    <div className="rounded-lg border border-white/5 bg-white/[0.03] p-1.5">
-                        <span className="text-[8px] text-white/50 uppercase block">Avg Win / Loss</span>
-                        <span className="text-[11px] font-bold text-white">{hideNominal || hidePnl ? '•••• / ••••' : `${formatPnl(summary.avgWin || 0)} / ${formatPnl(summary.avgLoss || 0)}`}</span>
+                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                        <span className="text-[9px] text-white/55 block">Avg Win / Loss</span>
+                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>{hideNominal || hidePnl ? '•••• / ••••' : `${formatPnl(summary.avgWin || 0)} / ${formatPnl(summary.avgLoss || 0)}`}</span>
                     </div>
                 </div>
 
-                {/* Catatan Trader Kustom (jika ada) */}
+                {/* Catatan Trader Kustom (jika ada, tanpa italic slop) */}
                 {customTraderNote && (
-                    <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] text-white/80 italic">
-                        "{customTraderNote}"
+                    <div
+                        className="pl-3 border-l-2 text-[11px] text-white/85 leading-snug line-clamp-2"
+                        style={{ borderColor: accent }}
+                    >
+                        {formatShareNoteText(customTraderNote, false)}
                     </div>
                 )}
 
@@ -275,7 +291,7 @@ export function AnalyticsCard({
                         ) : <div />}
 
                         {showWatermark && (
-                            <span className="text-[9px] text-white/40 font-medium">
+                            <span className="text-[9px] text-white/40 font-normal">
                                 {brandTitle} • {formatDate(Date.now())}
                             </span>
                         )}

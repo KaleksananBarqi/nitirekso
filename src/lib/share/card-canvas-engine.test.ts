@@ -438,7 +438,7 @@ describe('CardCanvasEngine', () => {
 
             // Memverifikasi teks simbol, ROI, arah, dan branding digambar
             expect(record.textDrawn).toContain('BTCUSDT')
-            expect(record.textDrawn).toContain('LONG')
+            expect(record.textDrawn.some(t => t.includes('LONG'))).toBe(true)
             expect(record.textDrawn).toContain('NITIREKSO')
             expect(record.textDrawn).toContain('BINANCE')
             expect(record.textDrawn).toContain('Ref: VIP888')
@@ -471,7 +471,7 @@ describe('CardCanvasEngine', () => {
             expect(result.isProfit).toBe(false)
 
             expect(record.textDrawn).toContain('ETHUSDT')
-            expect(record.textDrawn).toContain('SHORT')
+            expect(record.textDrawn.some(t => t.includes('SHORT'))).toBe(true)
             expect(record.textDrawn).toContain('MEXC')
             expect(record.textDrawn.some(t => t.includes('-28.98%'))).toBe(true)
         })
@@ -552,9 +552,9 @@ describe('CardCanvasEngine', () => {
             expect(result.isProfit).toBe(true)
 
             expect(record.textDrawn).toContain('NITIREKSO')
-            expect(record.textDrawn).toContain('PORTFOLIO ANALYTICS')
+            expect(record.textDrawn.some(t => t.includes('PORTFOLIO ANALYTICS'))).toBe(true)
             expect(record.textDrawn).toContain('Oktober 2026')
-            expect(record.textDrawn.some(t => t.includes('68.5%') || t.includes('WIN RATE'))).toBe(true)
+            expect(record.textDrawn.some(t => t.includes('68.5%') || t.includes('Win Rate'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('42') || t.includes('TOTAL TRADES'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('2.45') || t.includes('PROFIT FACTOR'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('setup breakout'))).toBe(true)
@@ -629,9 +629,9 @@ describe('CardCanvasEngine', () => {
             expect(layout.isProfit).toBe(true)
 
             expect(record.textDrawn).toContain('NITIREKSO')
-            expect(record.textDrawn).toContain('ANALYTICS')
+            expect(record.textDrawn.some(t => t.includes('ANALYTICS'))).toBe(true)
             expect(record.textDrawn).toContain('Q3 2026')
-            expect(record.textDrawn.some(t => t.includes('REF: REFQUANT'))).toBe(true)
+            expect(record.textDrawn.some(t => t.includes('Ref: REFQUANT'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('EQUITY GROWTH TRAJECTORY'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('4 points'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('TOTAL R'))).toBe(true)
@@ -694,7 +694,7 @@ describe('CardCanvasEngine', () => {
             expect(record.textDrawn).toContain('BTCUSDT')
             expect(record.textDrawn).toContain('NITIREKSO')
             expect(record.textDrawn).toContain('Ref: TOP169')
-            expect(record.textDrawn).toContain('Entry Price')
+            expect(record.textDrawn).toContain('Entry')
             expect(record.textDrawn).toContain('Plan SL')
             expect(record.textDrawn.some(t => t.includes('Trade Thesis'))).toBe(true)
             expect(record.textDrawn.some(t => t.includes('Post-Trade Review'))).toBe(true)

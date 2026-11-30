@@ -490,6 +490,62 @@ describe('MediaExportService - exportCardMedia', () => {
             expect(mockRemux).toHaveBeenCalledTimes(1)
             expect(result.blob).toBe(initialMp4Blob)
         })
+
+        it('mengekstrak snapshot frame video wallpaper via VideoFrame ke kanvas agar drawImage bekerja di WebKitGTK', async () => {
+            const mockClose = vi.fn()
+            const mockVideoFrameCtor = vi.fn(function () {
+                return { close: mockClose }
+            })
+            const origVideoFrame = (globalThis as any).VideoFrame
+            ;(globalThis as any).VideoFrame = mockVideoFrameCtor
+
+            const fakeVideo = {
+                videoWidth: 1280,
+                videoHeight: 720,
+                duration: 10,
+                currentTime: 0,
+                paused: false,
+                pause: vi.fn(),
+                play: vi.fn().mockResolvedValue(undefined),
+                addEventListener: vi.fn((_ev: string, cb: () => void) => cb()),
+                removeEventListener: vi.fn(),
+            } as unknown as HTMLVideoElement
+
+            const renderSpy = vi.spyOn(CardCanvasEngine, 'render').mockImplementation(mockLayoutResult)
+            const composeSpy = vi.spyOn(shareFrame, 'composeAspectFrame').mockImplementation((_src, target) => target)
+            vi.spyOn(videoExportModule, 'captureAndExportVideo').mockImplementation(async (cb: any) => {
+                const targetCanvas = createMockCanvasElement() as unknown as HTMLCanvasElement
+                await cb(targetCanvas, { frameIndex: 1, totalFrames: 10, currentTimeSec: 0.5, fps: 30 })
+                return {
+                    blob: new Blob(['mp4'], { type: 'video/mp4' }),
+                    extension: 'mp4',
+                    mimeType: 'video/mp4',
+                    codecName: 'MP4'
+                }
+            })
+
+            try {
+                await exportCardMedia({
+                    spec: baseSpec,
+                    format: 'mp4',
+                    aspect: '9:16',
+                    wallpaperMediaElement: fakeVideo
+                })
+
+                expect(mockVideoFrameCtor).toHaveBeenCalledWith(fakeVideo)
+                expect(mockClose).toHaveBeenCalledTimes(1)
+
+                const renderedSpec = renderSpy.mock.calls[0]![0]
+                expect(renderedSpec.theme.customMedia).not.toBe(fakeVideo)
+                expect((renderedSpec.theme.customMedia as HTMLCanvasElement).width).toBe(1280)
+                expect((renderedSpec.theme.customMedia as HTMLCanvasElement).height).toBe(720)
+
+                const composeOpts = composeSpy.mock.calls[0]![2]
+                expect(composeOpts?.wallpaperSource).toBe(renderedSpec.theme.customMedia)
+            } finally {
+                ;(globalThis as any).VideoFrame = origVideoFrame
+            }
+        })
     })
 
     describe('MediaExportService Class Wrapper', () => {

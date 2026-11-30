@@ -49,7 +49,7 @@
   <!-- Favicon & Warna Chrome -->
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="apple-touch-icon" href="assets/favicon.svg" />
-  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="theme-color" content="#FAF8F4" />
 
   <!-- Google Fonts khusus halaman web publik docs/ (aplikasi desktop src/ tetap 100% offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -234,38 +234,37 @@
        ========================================================================== */
     :root {
       color-scheme: light;
-      /* Permukaan & Teks Light Editorial (Tema Default Landing Page) */
-      --bg-canvas: #FFFFFF;
-      --bg-soft: #FBFBFD;
-      --bg-stage: #F5F5F7;
-      --bg-elevated: #EBEBF0;
-      --ink-primary: #1D1D1F;
-      --ink-muted: #6E6E73;
-      --ink-elevated-muted: #515154;
-      --border-hairline: #D2D2D7;
-      --border-control: #7D7D82;
-      --header-glass: rgba(255, 255, 255, 0.86);
+      /* Permukaan & Teks Kertas Editorial (Tema Default Landing Page v2) */
+      --bg-canvas: #FAF8F4;
+      --bg-soft: #F6F3EC;
+      --bg-stage: #F0ECE3;
+      --bg-elevated: #E8E3D8;
+      --ink-primary: #141416;
+      --ink-muted: #57534E;
+      --ink-elevated-muted: #44403C;
+      --border-hairline: #DDD6C8;
+      --border-control: #78716C;
+      --header-glass: rgba(250, 248, 244, 0.88);
 
-      /* Aksen Tunggal: Royal Amethyst & Warisan Candlestick Logo */
-      --accent-primary: #7E22CE;
-      --accent-primary-hover: #6B21A8;
-      --accent-primary-text: #7E22CE;
-      --accent-tint-bg: #F3E8FF;
-      --accent-tint-ink: #6B21A8;
-      --table-highlight-bg: #F8F5FE;
-      --table-highlight-ink: #1D1D1F;
-      --table-highlight-head: #6B21A8;
-
-      --candle-gold: #7A5900;
-      --candle-teal: #0F766E;
+      /* Monokrom Editorial & Aksen Tunggal Terbatas: Warm Brass */
+      --accent-primary: #141416;
+      --accent-primary-hover: #27272B;
+      --accent-primary-ink: #FAF8F4;
+      --accent-brass: #7C5819;
+      --accent-primary-text: var(--accent-brass);
+      --accent-tint-bg: #EFE8D8;
+      --accent-tint-ink: #6B4B12;
+      --table-highlight-bg: #F4EFE3;
+      --table-highlight-ink: #141416;
+      --table-highlight-head: #6B4B12;
 
       /* Utilitas Semantik Trading */
       --profit: #047857;
       --loss: #B91C1C;
 
       /* Elevasi & Fokus */
-      --shadow-stage: 0 16px 40px rgba(29, 29, 31, 0.08), 0 1px 3px rgba(29, 29, 31, 0.05);
-      --focus-ring: #7E22CE;
+      --shadow-stage: 0 16px 40px rgba(20, 20, 22, 0.08), 0 1px 3px rgba(20, 20, 22, 0.05);
+      --focus-ring: #7C5819;
 
       /* Tipografi */
       --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -286,35 +285,34 @@
 
     :root[data-theme="dark"] {
       color-scheme: dark;
-      /* Permukaan & Teks Deep Obsidian */
-      --bg-canvas: #0C0B14;
-      --bg-soft: #100E1B;
-      --bg-stage: #151322;
-      --bg-elevated: #1C192E;
-      --ink-primary: #F8F7FC;
-      --ink-muted: #9B98AE;
-      --ink-elevated-muted: #9B98AE;
-      --border-hairline: #262338;
-      --border-control: #756E99;
-      --header-glass: rgba(12, 11, 20, 0.86);
+      /* Permukaan & Teks Deep Obsidian + Warm Ivory */
+      --bg-canvas: #0B0B0D;
+      --bg-soft: #101013;
+      --bg-stage: #141416;
+      --bg-elevated: #1C1C20;
+      --ink-primary: #EAE6DF;
+      --ink-muted: #A1A1AA;
+      --ink-elevated-muted: #A1A1AA;
+      --border-hairline: #27272B;
+      --border-control: #71717A;
+      --header-glass: rgba(11, 11, 13, 0.88);
 
-      --accent-primary: #9333EA;
-      --accent-primary-hover: #7E22CE;
-      --accent-primary-text: #C084FC;
-      --accent-tint-bg: #221738;
-      --accent-tint-ink: #E9D5FF;
-      --table-highlight-bg: #161224;
-      --table-highlight-ink: #F8F7FC;
-      --table-highlight-head: #E9D5FF;
-
-      --candle-gold: #CF9700;
-      --candle-teal: #45A9A9;
+      --accent-primary: #EAE6DF;
+      --accent-primary-hover: #D8D2C8;
+      --accent-primary-ink: #141416;
+      --accent-brass: #D4A359;
+      --accent-primary-text: var(--accent-brass);
+      --accent-tint-bg: #241F16;
+      --accent-tint-ink: #E8C58B;
+      --table-highlight-bg: #191713;
+      --table-highlight-ink: #EAE6DF;
+      --table-highlight-head: #D4A359;
 
       --profit: #10B981;
       --loss: #F43F5E;
 
-      --shadow-stage: 0 24px 56px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
-      --focus-ring: #C084FC;
+      --shadow-stage: 0 24px 56px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(234, 230, 223, 0.06);
+      --focus-ring: #D4A359;
     }
 
     /* ==========================================================================
@@ -430,7 +428,7 @@
       align-items: center;
       padding: 0 18px;
       background-color: var(--accent-primary);
-      color: #FFFFFF;
+      color: var(--accent-primary-ink);
       font-weight: 600;
       font-size: 0.9375rem;
       text-decoration: none;
@@ -489,7 +487,7 @@
 
     .btn-primary {
       background-color: var(--accent-primary);
-      color: #FFFFFF;
+      color: var(--accent-primary-ink);
     }
 
     .btn-primary:hover {
@@ -653,7 +651,7 @@
       position: fixed;
       inset: 0;
       z-index: 180;
-      background-color: rgba(12, 11, 20, 0.45);
+      background-color: rgba(11, 11, 13, 0.50);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
     }
@@ -854,7 +852,7 @@
     }
 
     .stage-media {
-      background-color: #0C0B14;
+      background-color: #0B0B0D;
     }
 
     .stage-media img {
@@ -950,12 +948,12 @@
 
     .tile--light {
       background-color: #FFFFFF;
-      border: 1px solid #D2D2D7;
+      border: 1px solid #DDD6C8;
     }
 
     .tile--dark {
-      background-color: #151322;
-      border: 1px solid #262338;
+      background-color: #141416;
+      border: 1px solid #27272B;
     }
 
     .exchange-logo-img {
@@ -1044,7 +1042,7 @@
     .tab-btn[aria-selected="true"] {
       background-color: var(--accent-primary);
       border-color: var(--accent-primary);
-      color: #FFFFFF;
+      color: var(--accent-primary-ink);
     }
 
     .showcase-panel[hidden] {
@@ -1138,20 +1136,20 @@
       margin-bottom: 8px;
     }
 
-    /* Garis batang candlestick warisan logo.svg (Gold = Niti, Teal = Rekso) */
-    .candle-stem {
-      width: 6px;
+    /* Penanda garis halaman editorial (selaras dengan motif Monoline Book-Wing) */
+    .book-wing-bar {
+      width: 4px;
       height: 22px;
-      border-radius: 3px;
+      border-radius: 2px;
       flex-shrink: 0;
     }
 
-    .candle-stem--gold {
-      background-color: var(--candle-gold);
+    .book-wing-bar--niti {
+      background-color: var(--accent-brass);
     }
 
-    .candle-stem--teal {
-      background-color: var(--candle-teal);
+    .book-wing-bar--rekso {
+      background-color: var(--ink-primary);
     }
 
     .aksara-glyph {
@@ -1556,7 +1554,7 @@
 
     .os-tab-btn[aria-selected="true"] {
       background-color: var(--accent-primary);
-      color: #FFFFFF;
+      color: var(--accent-primary-ink);
     }
 
     .os-panel[hidden] {
@@ -2451,7 +2449,7 @@
             <div class="aksara-row">
               <div class="aksara-block">
                 <div class="aksara-header">
-                  <span class="candle-stem candle-stem--gold" aria-hidden="true"></span>
+                  <span class="book-wing-bar book-wing-bar--niti" aria-hidden="true"></span>
                   <span class="aksara-glyph" lang="jv">ꦤꦶꦠꦶ</span>
                 </div>
                 <h3 class="aksara-term">Niti</h3>
@@ -2462,7 +2460,7 @@
 
               <div class="aksara-block">
                 <div class="aksara-header">
-                  <span class="candle-stem candle-stem--teal" aria-hidden="true"></span>
+                  <span class="book-wing-bar book-wing-bar--rekso" aria-hidden="true"></span>
                   <span class="aksara-glyph" lang="jv">ꦫꦼꦏ꧀ꦱ</span>
                 </div>
                 <h3 class="aksara-term">Rekso</h3>
@@ -2473,7 +2471,7 @@
             </div>
 
             <p class="philosophy-quote">
-              Dua garis candlestick emas dan teal pada lambang nitirekso merujuk pada keseimbangan antara ketelitian pencatatan (Niti) dan ketahanan menjaga risiko (Rekso).
+              Lambang buku jurnal miring dengan sayap halaman paralel pada nitirekso mencerminkan keteraturan pencatatan (Niti) dan disiplin evaluasi yang menjaga modal tetap utuh (Rekso).
             </p>
           </div>
 
@@ -3138,7 +3136,7 @@
           // Abaikan jika penyimpanan lokal dibatasi
         }
         if (themeMeta) {
-          themeMeta.setAttribute('content', isDark ? '#0C0B14' : '#FFFFFF');
+          themeMeta.setAttribute('content', isDark ? '#0B0B0D' : '#FAF8F4');
         }
         themeButtons.forEach(function (btn) {
           var sunIcon = btn.querySelector('.theme-icon-sun');

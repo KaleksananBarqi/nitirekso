@@ -1,6 +1,6 @@
 ---
 name: release
-description: "Lakukan rilis versi baru aplikasi Nitirekso secara otomatis dalam satu prompt: version bump multi-ekosistem (Node, Rust, Tauri, Mock IPC), changelog rapi, verifikasi multi-test Vitest, Cargo & Android check, git tag & push, GitHub release, CI/CD multi-platform (Windows, macOS, Linux, Android), dan dev-log Obsidian."
+description: "Lakukan rilis versi baru aplikasi nitirekso secara otomatis dalam satu prompt: version bump multi-ekosistem (Node, Rust, Tauri, Mock IPC), changelog berbahasa klien yang mudah dicerna, verifikasi multi-test Vitest, Cargo & Android check, git tag & push, GitHub release, CI/CD multi-platform (Windows, macOS, Linux, Android), dan dev-log Obsidian."
 disable-model-invocation: false
 ---
 
@@ -30,15 +30,23 @@ npm install --package-lock-only
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-### 3. Pembaruan `CHANGELOG.md`
-Tambahkan entri rilis baru di paling atas daftar versi pada `CHANGELOG.md`:
-- Header: `## [X.Y.Z] - YYYY-MM-DD`
-- Kategori perubahan yang rapi dalam Bahasa Indonesia:
-  - `### 🚀 Perubahan Arsitektur Utama` (jika ada pembaruan deep modules)
-  - `### 🚀 Fitur Baru` (fitur baru bagi pengguna)
-  - `### 🐛 Perbaikan Bug`
-  - `### 🛠️ Peningkatan & Optimasi Sistem`
-- Cantumkan sorotan multi-platform Windows, macOS, Linux, dan Android (`arm64-v8a` APK).
+### 3. Pembaruan `CHANGELOG.md` (Bahasa Klien)
+Tambahkan entri rilis baru di paling atas daftar versi pada `CHANGELOG.md` dengan **bahasa klien yang ramah pengguna** (bukan bahasa teknis/developer), supaya trader bisa langsung paham manfaat update dalam sekali baca:
+
+- **Header:** `## [X.Y.Z] - YYYY-MM-DD`
+- **Kategori (tampilkan hanya yang relevan):**
+  - `### ✨ Fitur Baru` — kemampuan baru yang langsung bisa dicoba pengguna.
+  - `### ⚡ Peningkatan` — perbaikan kenyamanan, tampilan, kecepatan, keamanan, atau dukungan perangkat (termasuk pembaruan sistem besar yang diterjemahkan ke dampak nyatanya bagi pengguna).
+  - `### 🐛 Perbaikan` — kendala atau bug yang kini sudah beres.
+- **Prinsip penulisan:**
+  - Tulis dalam Bahasa Indonesia yang lugas, hangat, dan fokus pada **manfaat yang dirasakan pengguna** ("sekarang kamu bisa...", "kini lebih cepat...", "masalah ... saat ... sudah diperbaiki").
+  - Terjemahkan setiap perubahan teknis menjadi bahasa fitur yang dikenal pengguna di dalam aplikasi. Arahkan seluruh detail teknis (nama berkas kode, fungsi/modul, kode error internal, ADR, migrasi database, perubahan workflow CI/CD) ke dev-log Obsidian pada Langkah 7.
+  - Cantumkan ketersediaan platform (Windows, macOS, Linux, Android) dengan istilah yang mudah dipahami pengguna akhir.
+- **Contoh pola penulisan:**
+  - *Bukan teknis:* `Memperbaiki kegagalan parsing biner Uint8Array pada commands/media.rs (SHARE_PNL_ERR_004)`
+  - *Bahasa klien:* `**Unggah Foto & Latar Kartu Share:** Mengunggah avatar, logo, dan gambar latar kini berjalan lancar di semua perangkat tanpa pesan galat.`
+  - *Bahasa klien:* `**Ekspor Video Kartu Share:** Proses simpan video kini lebih stabil dan langsung tersimpan ke folder pilihan atau galeri.`
+- **Cek selesai:** Sebelum lanjut ke Langkah 4, baca ulang seluruh entri baru dan pastikan setiap poin mudah dipahami pengguna non-teknis tanpa nama berkas kode (`.ts`, `.rs`, `.yml`), simbol/fungsi program, atau jargon implementasi.
 
 ### 4. Quality Gate & Verifikasi Mutlak
 Seluruh tes dan build wajib dijalankan berurutan dan harus 100% lulus:
@@ -84,7 +92,7 @@ fi
 > - Dilarang memakai `android-actions/setup-android@v3` (gagal `Failed to find package 'tools'`); gunakan `sdkmanager` bawaan runner Ubuntu.
 > - Step koleksi artefak Android wajib menolak berkas `*-unsigned.apk` agar tidak pernah menerbitkan APK yang gagal diinstal.
 
-1. Buat catatan rilis pada berkas sementara (misal `/tmp/release_notes_vX.Y.Z.md`) berisi sorotan fitur, daftar installer multi-platform, dan hasil tes.
+1. Buat catatan rilis pada berkas sementara (misal `/tmp/release_notes_vX.Y.Z.md`) menggunakan **bahasa klien yang selaras dengan `CHANGELOG.md`**: berisi sorotan fitur/perbaikan yang mudah dicerna pengguna serta panduan singkat pilihan unduhan untuk Windows, macOS, Linux, dan Android (simpan detail hasil tes & catatan teknis di dev-log Obsidian pada Langkah 7).
 2. Buat release di GitHub (bersifat idempoten terhadap job `publish` di workflow CI yang akan mengunggah biner bertanda tangan `minisign`, `latest.json`, dan `SHA256SUMS.txt` dengan `--clobber`):
    ```bash
    gh release create vX.Y.Z --title "nitirekso vX.Y.Z - <Judul Rilis>" --notes-file /tmp/release_notes_vX.Y.Z.md
@@ -102,7 +110,7 @@ fi
 Simpan dev-log secara otomatis tanpa meminta konfirmasi:
 - Panggil MCP tool `create_vault_file` dengan path:
   `Project Logs/YYYY-MM-DD - Rilis Nitirekso vX.Y.Z.md`
-- Masukkan ringkasan rilis, daftar file yang dimodifikasi, tautan GitHub release, dan tags `#dev-log #release #nitirekso #tauri`.
+- Masukkan ringkasan rilis, detail teknis & perubahan arsitektur, hasil verifikasi tes, daftar file yang dimodifikasi, tautan GitHub release, dan tags `#dev-log #release #nitirekso #tauri`.
 
 ### 8. Laporan Final ke Pengguna
 Tampilkan ringkasan singkat dalam Bahasa Indonesia yang memuat tautan GitHub Release, tautan GitHub Actions CI/CD runner, serta konfirmasi keberhasilan seluruh tahapan.

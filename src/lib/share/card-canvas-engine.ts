@@ -15,8 +15,11 @@ import {
     formatPrice,
     formatR
 } from '../format'
+import { translate } from '../i18n'
 import type { BgDimmingDirection } from '../shareSettings'
 import { computeDimmingOpacities } from './dimming-style'
+import { SHARE_FONT_MONO, SHARE_FONT_SANS } from './fonts'
+import { formatEmotionLabel, formatShareNoteText, getExecutionGradeColor } from './text-format'
 import type {
     CardLayoutResult,
     CardRenderSpec,
@@ -73,7 +76,7 @@ export function scaleTextToFit(
     maxWidth: number,
     initialFontSize: number,
     minFontSize = 24,
-    fontSpec = 'bold {size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    fontSpec = `bold {size}px ${SHARE_FONT_MONO}`
 ): number {
     let size = initialFontSize
     while (size > minFontSize) {
@@ -234,27 +237,46 @@ export class CardCanvasEngine {
         let roiFontSize = 96
 
         if (isSingle && singleData) {
-            // Pengukuran teks Thesis
-            if (singleData.showThesis !== false && singleData.thesis?.trim()) {
-                ctx.font = 'italic 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-                thesisLines = wrapCanvasText(ctx, singleData.thesis.trim(), contentW - 48)
-                if (singleData.showFullText === false && thesisLines.length > 4) {
-                    thesisLines = thesisLines.slice(0, 4)
-                    thesisLines[3] = (thesisLines[3] || '') + '…'
+            const measureEditorialNoteBlock = (opts: {
+                rawText: string | null | undefined
+                enabled: boolean
+                fontSize: number
+                lineHeight: number
+                compactMaxLines: number
+            }): { lines: string[]; boxH: number } => {
+                const formatted = opts.rawText
+                    ? formatShareNoteText(opts.rawText, Boolean(singleData.showFullText))
+                    : ''
+                if (!opts.enabled || !formatted) return { lines: [], boxH: 0 }
+
+                ctx.font = `${opts.fontSize}px ${SHARE_FONT_SANS}`
+                let lines = wrapCanvasText(ctx, formatted, contentW - 28)
+                if (singleData.showFullText === false && lines.length > opts.compactMaxLines) {
+                    lines = lines.slice(0, opts.compactMaxLines)
+                    lines[opts.compactMaxLines - 1] = (lines[opts.compactMaxLines - 1] || '') + '…'
                 }
-                thesisBoxH = 46 + thesisLines.length * 36 + 22
+                return { lines, boxH: 38 + lines.length * opts.lineHeight + 12 }
             }
 
-            // Pengukuran teks Review
-            if (singleData.showReview !== false && singleData.review?.trim()) {
-                ctx.font = '22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-                reviewLines = wrapCanvasText(ctx, singleData.review.trim(), contentW - 48)
-                if (singleData.showFullText === false && reviewLines.length > 3) {
-                    reviewLines = reviewLines.slice(0, 3)
-                    reviewLines[2] = (reviewLines[2] || '') + '…'
-                }
-                reviewBoxH = 44 + reviewLines.length * 34 + 22
-            }
+            const thesisMeasured = measureEditorialNoteBlock({
+                rawText: singleData.thesis,
+                enabled: singleData.showThesis !== false,
+                fontSize: 23,
+                lineHeight: 34,
+                compactMaxLines: 4
+            })
+            thesisLines = thesisMeasured.lines
+            thesisBoxH = thesisMeasured.boxH
+
+            const reviewMeasured = measureEditorialNoteBlock({
+                rawText: singleData.review,
+                enabled: singleData.showReview !== false,
+                fontSize: 22,
+                lineHeight: 32,
+                compactMaxLines: 3
+            })
+            reviewLines = reviewMeasured.lines
+            reviewBoxH = reviewMeasured.boxH
 
             // Perhitungan tinggi kartu dinamis (Auto Flow Y)
             const hasReferralDisplay = spec.branding?.showReferral !== false && !!spec.branding?.referralCode?.trim()
@@ -443,23 +465,7 @@ export class CardCanvasEngine {
             }
         }
 
-        // 3. Grid Texture & Ambient Glow
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.02)'
-        ctx.lineWidth = 1
-        for (let x = 0; x < W; x += 64) {
-            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke()
-        }
-        for (let y = 0; y < H; y += 64) {
-            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke()
-        }
-
-        const glowRad = ctx.createRadialGradient(W / 2, layout.cardY + 200, 30, W / 2, layout.cardY + 200, W * 0.45)
-        glowRad.addColorStop(0, `${accent}1c`)
-        glowRad.addColorStop(1, 'transparent')
-        ctx.fillStyle = glowRad
-        ctx.fillRect(0, 0, W, H)
-
-        // 4. Wadah Kartu Glassmorphism (Container)
+        // 3. Wadah Kartu (Container) bersih tanpa grid/glow dekoratif
         const cornerRadius = 32
         ctx.save()
         ctx.beginPath()
@@ -538,111 +544,98 @@ export class CardCanvasEngine {
 
         let curY = cardY + 52
 
-        // A. Header: Branding & Exchange Logo / Badge
+        // A. Header: Branding & Exchange (Editorial Precision tanpa tumpukan capsule pill)
         ctx.save()
-        ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        ctx.font = `bold 30px ${SHARE_FONT_SANS}`
         ctx.fillStyle = '#ffffff'
-        ctx.fillText(brandTitle, cx, curY + 28)
+        ctx.fillText(brandTitle, cx, curY + 26)
 
-        const brandTitleW = ctx.measureText(brandTitle).width
-        ctx.font = 'bold 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-        const badgeW = ctx.measureText(brandSubtitle).width + 24
-        ctx.fillStyle = `${accent}26`
-        ctx.strokeStyle = `${accent}55`
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.roundRect(cx + brandTitleW + 16, curY + 6, badgeW, 28, 6)
-        ctx.fill()
-        ctx.stroke()
-        ctx.fillStyle = accent
-        ctx.fillText(brandSubtitle, cx + brandTitleW + 28, curY + 26)
+        ctx.font = `400 18px ${SHARE_FONT_SANS}`
+        ctx.fillStyle = theme.textSub
+        ctx.fillText(brandSubtitle, cx, curY + 52)
 
-        // Sisi Kanan Header: Logo Exchange / Badge + Referral
+        // Sisi Kanan Header: Logo Exchange / Label + Referral
         const rightEdgeX = cardX + cardWidth - 52
         const activeLogoImg = branding?.exchangeLogo
+        let referralY = curY + 50
 
         if (activeLogoImg) {
-            const maxLogoH = 34
+            const maxLogoH = 32
             const imgW = (activeLogoImg as any).width || (activeLogoImg as any).naturalWidth
             const imgH = (activeLogoImg as any).height || (activeLogoImg as any).naturalHeight
             const logoAspect = (imgW && imgH) ? (imgW / imgH) : 2.5
             const logoW = Math.min(140, maxLogoH * logoAspect)
             const logoX = rightEdgeX - logoW
             ctx.drawImage(activeLogoImg, logoX, curY + 2, logoW, maxLogoH)
-
-            if (hasReferralDisplay) {
-                const refText = `Ref: ${referralCode}`
-                ctx.font = 'bold 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-                const refW = ctx.measureText(refText).width + 20
-                const refX = rightEdgeX - refW
-                const refY = curY + maxLogoH + 8
-                ctx.fillStyle = 'rgba(56, 189, 248, 0.15)'
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)'
-                ctx.lineWidth = 1
-                ctx.beginPath()
-                ctx.roundRect(refX, refY, refW, 24, 6)
-                ctx.fill()
-                ctx.stroke()
-                ctx.fillStyle = '#38bdf8'
-                ctx.fillText(refText, refX + 10, refY + 18)
-            }
+            referralY = curY + maxLogoH + 24
         } else {
-            ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            const exW = ctx.measureText(exchangeName).width + 32
-            const exX = rightEdgeX - exW
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'
-            ctx.lineWidth = 1
-            ctx.beginPath()
-            ctx.roundRect(exX, curY + 2, exW, 32, 8)
-            ctx.fill()
-            ctx.stroke()
-            ctx.fillStyle = '#cbd5e1'
-            ctx.fillText(exchangeName, exX + 16, curY + 25)
-
-            if (hasReferralDisplay) {
-                const refText = `Ref: ${referralCode}`
-                ctx.font = 'bold 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-                const refW = ctx.measureText(refText).width + 20
-                const refX = rightEdgeX - refW
-                const refY = curY + 40
-                ctx.fillStyle = 'rgba(56, 189, 248, 0.15)'
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)'
-                ctx.lineWidth = 1
-                ctx.beginPath()
-                ctx.roundRect(refX, refY, refW, 24, 6)
-                ctx.fill()
-                ctx.stroke()
-                ctx.fillStyle = '#38bdf8'
-                ctx.fillText(refText, refX + 10, refY + 18)
-            }
+            ctx.font = `600 20px ${SHARE_FONT_SANS}`
+            const exW = ctx.measureText(exchangeName).width
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+            ctx.fillText(exchangeName, rightEdgeX - exW, curY + 24)
         }
+
+        if (hasReferralDisplay) {
+            const refText = `${translate('share.card.ref')}: ${referralCode}`
+            ctx.font = `400 18px ${SHARE_FONT_MONO}`
+            const refW = ctx.measureText(refText).width
+            ctx.fillStyle = theme.textSub
+            ctx.fillText(refText, rightEdgeX - refW, referralY)
+        }
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(cx, curY + 68)
+        ctx.lineTo(cx + contentW, curY + 68)
+        ctx.stroke()
         ctx.restore()
 
         const headerH = hasReferralDisplay ? 68 : 40
         curY += headerH + 32
 
-        // B. Symbol + Direction + Leverage
+        // B. Symbol + Direction/Leverage Chip Presisi
         ctx.save()
-        ctx.font = 'bold 48px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        ctx.font = `bold 46px ${SHARE_FONT_SANS}`
         ctx.fillStyle = '#ffffff'
         ctx.fillText(data.symbol, cx, curY + 36)
 
         if (data.showSide !== false) {
             const symW = ctx.measureText(data.symbol).width
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)'
-            ctx.fillRect(cx + symW + 20, curY + 6, 2, 34)
-
-            ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillStyle = accent
             const dirStr = (data.direction || 'LONG').toUpperCase()
-            ctx.fillText(dirStr, cx + symW + 36, curY + 34)
-
-            const dirW = ctx.measureText(dirStr).width
             const lev = data.leverage || 1
-            ctx.fillStyle = '#ffffff'
-            ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillText(`${lev}X`, cx + symW + 36 + dirW + 12, curY + 34)
+            const chipText = `${dirStr} ${lev}X`
+            const chipX = cx + symW + 20
+            const chipY = curY + 4
+
+            ctx.font = `600 20px ${SHARE_FONT_MONO}`
+            const textW = ctx.measureText(chipText).width
+            const chipW = textW + 40
+            const chipH = 34
+
+            ctx.fillStyle = `${accent}20`
+            ctx.strokeStyle = `${accent}44`
+            ctx.lineWidth = 1
+            ctx.beginPath()
+            ctx.roundRect(chipX, chipY, chipW, chipH, 6)
+            ctx.fill()
+            ctx.stroke()
+
+            ctx.fillStyle = accent
+            ctx.beginPath()
+            if (dirStr === 'SHORT') {
+                ctx.moveTo(chipX + 18, chipY + 22)
+                ctx.lineTo(chipX + 12, chipY + 12)
+                ctx.lineTo(chipX + 24, chipY + 12)
+            } else {
+                ctx.moveTo(chipX + 18, chipY + 11)
+                ctx.lineTo(chipX + 24, chipY + 21)
+                ctx.lineTo(chipX + 12, chipY + 21)
+            }
+            ctx.closePath()
+            ctx.fill()
+
+            ctx.fillText(chipText, chipX + 30, chipY + 24)
         }
         ctx.restore()
 
@@ -653,70 +646,61 @@ export class CardCanvasEngine {
             (data.showEmotion !== false && data.emotionTag)
         )
 
-        // B2. Journal Meta Badges (Setup, Grade, Emotion)
+        // B2. Journal Meta Row (tanpa emoji dan tanpa tumpukan capsule pill)
         if (hasBadges) {
             curY += symbolH + 16
             ctx.save()
-            let badgeX = cx
-            const badgeY = curY
-            const badgeH = 36
-            const badgeRadius = 10
-
-            const drawBadge = (label: string, icon: string, textColor: string, bgColor: string, borderColor: string) => {
-                ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-                const fullText = `${icon} ${label}`
-                const textW = ctx.measureText(fullText).width
-                const pillW = textW + 28
-                if (badgeX + pillW > cx + contentW) return
-
-                ctx.fillStyle = bgColor
-                ctx.strokeStyle = borderColor
-                ctx.lineWidth = 1.2
-                ctx.beginPath()
-                ctx.roundRect(badgeX, badgeY, pillW, badgeH, badgeRadius)
-                ctx.fill()
-                ctx.stroke()
-                ctx.fillStyle = textColor
-                ctx.fillText(fullText, badgeX + 14, badgeY + 25)
-                badgeX += pillW + 12
-            }
+            let metaX = cx
+            const metaY = curY + 24
+            const segments: Array<{ label?: string; value: string; color: string }> = []
 
             if (data.showSetup !== false && data.setupTag) {
-                drawBadge(data.setupTag, '🎯', '#38bdf8', 'rgba(56, 189, 248, 0.14)', 'rgba(56, 189, 248, 0.32)')
+                segments.push({ label: `${translate('share.card.setup')}: `, value: data.setupTag, color: '#ffffff' })
             }
             if (data.showGrade !== false && data.executionGrade) {
-                const gradeColors: Record<string, { text: string; bg: string; border: string }> = {
-                    A: { text: '#34d399', bg: 'rgba(52, 211, 153, 0.16)', border: 'rgba(52, 211, 153, 0.36)' },
-                    B: { text: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.36)' },
-                    C: { text: '#fbbf24', bg: 'rgba(251, 191, 36, 0.16)', border: 'rgba(251, 191, 36, 0.36)' },
-                    D: { text: '#f87171', bg: 'rgba(248, 113, 113, 0.16)', border: 'rgba(248, 113, 113, 0.36)' }
-                }
-                const defaultGradeColor = { text: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.36)' }
-                const gradeColor = gradeColors[data.executionGrade] || defaultGradeColor
-                drawBadge(`Grade ${data.executionGrade}`, '⭐', gradeColor.text, gradeColor.bg, gradeColor.border)
+                segments.push({
+                    value: `${translate('share.card.grade')} ${data.executionGrade}`,
+                    color: getExecutionGradeColor(data.executionGrade),
+                })
             }
             if (data.showEmotion !== false && data.emotionTag) {
-                const emotionIcons: Record<string, string> = {
-                    calm: '😌',
-                    fomo: '⚡',
-                    greed: '🔥',
-                    revenge: '😤',
-                    anxious: '😰',
-                    overconfident: '😎'
-                }
-                const emoIcon = emotionIcons[data.emotionTag.toLowerCase()] || '🧠'
-                drawBadge(data.emotionTag.charAt(0).toUpperCase() + data.emotionTag.slice(1), emoIcon, '#c084fc', 'rgba(192, 132, 252, 0.15)', 'rgba(192, 132, 252, 0.35)')
+                segments.push({
+                    label: `${translate('share.card.state')}: `,
+                    value: formatEmotionLabel(data.emotionTag),
+                    color: '#e2e8f0',
+                })
             }
+
+            segments.forEach((seg, idx) => {
+                if (seg.label) {
+                    ctx.font = `400 20px ${SHARE_FONT_SANS}`
+                    ctx.fillStyle = theme.textSub
+                    ctx.fillText(seg.label, metaX, metaY)
+                    metaX += ctx.measureText(seg.label).width
+                }
+                ctx.font = `600 20px ${SHARE_FONT_SANS}`
+                ctx.fillStyle = seg.color
+                ctx.fillText(seg.value, metaX, metaY)
+                metaX += ctx.measureText(seg.value).width
+
+                if (idx < segments.length - 1) {
+                    const sep = '  /  '
+                    ctx.font = `400 20px ${SHARE_FONT_SANS}`
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)'
+                    ctx.fillText(sep, metaX, metaY)
+                    metaX += ctx.measureText(sep).width
+                }
+            })
             ctx.restore()
             curY += 40 + 24
         } else {
             curY += symbolH + 24
         }
 
-        // C. ROI Hero Text
+        // C. ROI Hero Text (Monospace Tabular)
         if (data.showRoi !== false) {
             ctx.save()
-            ctx.font = `bold ${roiFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+            ctx.font = `bold ${roiFontSize}px ${SHARE_FONT_MONO}`
             ctx.fillStyle = accent
             ctx.fillText(formatPercent(data.roiPercent ?? 0), cx, curY + Math.min(76, roiFontSize * 0.8))
             ctx.restore()
@@ -726,52 +710,53 @@ export class CardCanvasEngine {
         // D. PnL Amount & R-Multiple
         if (data.showPnl !== false) {
             ctx.save()
-            ctx.font = '600 38px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillStyle = accent
+            ctx.font = `600 36px ${SHARE_FONT_MONO}`
+            ctx.fillStyle = '#ffffff'
             const hideNominal = Boolean(privacy?.hideNominal)
             const pnlStr = hideNominal ? '••••' : `${formatPnl(data.realizedPnl)} USDT`
             ctx.fillText(pnlStr, cx, curY + 32)
 
             if (data.rMultiple !== null && data.rMultiple !== undefined) {
                 const pnlW = ctx.measureText(pnlStr).width
-                ctx.fillStyle = '#38bdf8'
-                ctx.font = '500 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.fillStyle = data.rMultiple > 0 ? theme.accentProfit : data.rMultiple < 0 ? theme.accentLoss : '#94a3b8'
+                ctx.font = `600 28px ${SHARE_FONT_MONO}`
                 ctx.fillText(`  ·  ${formatR(data.rMultiple)}`, cx + pnlW, curY + 32)
             }
             ctx.restore()
             curY += 46 + 28
         }
 
-        // E. Stats Row Grid (Entry Price, Exit Price, Duration, R-Multiple)
-        const statsH = data.showTradeTimes ? 158 : 132
+        // E. Stats Row Grid (Entry, Exit, Duration, R-Multiple): garis pemisah hairline tanpa kotak berat
+        const statsH = data.showTradeTimes ? 148 : 122
         ctx.save()
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)'
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)'
         ctx.lineWidth = 1
         ctx.beginPath()
-        ctx.roundRect(cx, curY, contentW, statsH, 18)
-        ctx.fill()
+        ctx.moveTo(cx, curY)
+        ctx.lineTo(cx + contentW, curY)
+        ctx.moveTo(cx, curY + statsH)
+        ctx.lineTo(cx + contentW, curY + statsH)
         ctx.stroke()
 
         const statColW = contentW / 4
         const drawStatCol = (title: string, val: string, colIdx: number, valColor = '#ffffff', subText?: string) => {
-            const colX = cx + statColW * colIdx + 20
-            ctx.font = '20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            const colX = cx + statColW * colIdx + (colIdx === 0 ? 0 : 16)
+            ctx.font = `400 19px ${SHARE_FONT_SANS}`
             ctx.fillStyle = theme.textSub
-            ctx.fillText(title, colX, curY + 44)
+            ctx.fillText(title, colX, curY + 38)
 
-            ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            ctx.font = `600 25px ${SHARE_FONT_MONO}`
             ctx.fillStyle = valColor
-            ctx.fillText(val, colX, curY + 86)
+            ctx.fillText(val, colX, curY + 78)
 
             if (subText) {
-                ctx.font = '15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `400 15px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = theme.textSub
-                ctx.fillText(subText, colX, curY + 124)
+                ctx.fillText(subText, colX, curY + 114)
             }
         }
 
-        const actualRVal = data.rMultiple !== null && data.rMultiple !== undefined ? formatR(data.rMultiple) : '—'
+        const actualRVal = data.rMultiple !== null && data.rMultiple !== undefined ? formatR(data.rMultiple) : '-'
         const actualRColor = data.rMultiple !== null && data.rMultiple !== undefined
             ? (data.rMultiple > 0 ? theme.accentProfit : data.rMultiple < 0 ? theme.accentLoss : '#ffffff')
             : '#ffffff'
@@ -779,111 +764,86 @@ export class CardCanvasEngine {
         const entryMs = normalizeTimestamp(data.entryTime)
         const exitMs = normalizeTimestamp(data.exitTime)
         const entryTimeText = data.showTradeTimes && entryMs ? formatDateTime(entryMs) : undefined
-        const exitTimeText = data.showTradeTimes ? (exitMs ? formatDateTime(exitMs) : 'Posisi Terbuka') : undefined
-        const durationStr = data.duration || ((entryMs && exitMs) ? formatDuration(entryMs, exitMs) : '—')
+        const exitTimeText = data.showTradeTimes ? (exitMs ? formatDateTime(exitMs) : translate('share.card.openPosition')) : undefined
+        const durationStr = data.duration || ((entryMs && exitMs) ? formatDuration(entryMs, exitMs) : '-')
 
-        drawStatCol('Entry Price', formatPrice(data.entryPrice), 0, '#ffffff', entryTimeText)
-        drawStatCol('Exit Price', formatPrice(data.exitPrice), 1, '#ffffff', exitTimeText)
-        drawStatCol('Duration', data.showDuration !== false ? durationStr : '—', 2)
+        drawStatCol(translate('share.card.entry'), formatPrice(data.entryPrice), 0, '#ffffff', entryTimeText)
+        drawStatCol(translate('share.card.exit'), formatPrice(data.exitPrice), 1, '#ffffff', exitTimeText)
+        drawStatCol(translate('share.card.duration'), data.showDuration !== false ? durationStr : '-', 2)
         drawStatCol('R-Multiple', actualRVal, 3, actualRColor)
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
-        ctx.beginPath()
-        ctx.moveTo(cx + statColW, curY + 24); ctx.lineTo(cx + statColW, curY + statsH - 24)
-        ctx.moveTo(cx + statColW * 2, curY + 24); ctx.lineTo(cx + statColW * 2, curY + statsH - 24)
-        ctx.moveTo(cx + statColW * 3, curY + 24); ctx.lineTo(cx + statColW * 3, curY + statsH - 24)
-        ctx.stroke()
         ctx.restore()
 
         curY += statsH + (data.showPlan ? 16 : 28)
 
-        // E2. Plan Risk Grid (Plan SL, Plan TP, Plan R:R)
+        // E2. Plan Risk Strip (Plan SL, Plan TP, Plan R:R)
         if (data.showPlan) {
-            const planBoxH = 120
+            const planBoxH = 104
             ctx.save()
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.03)'
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)'
-            ctx.lineWidth = 1
-            ctx.beginPath()
-            ctx.roundRect(cx, curY, contentW, planBoxH, 18)
-            ctx.fill()
-            ctx.stroke()
-
             const planColW = contentW / 3
             const drawPlanCol = (title: string, val: string, colIdx: number, valColor: string) => {
-                const colX = cx + planColW * colIdx + 24
-                ctx.font = '20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                const colX = cx + planColW * colIdx + (colIdx === 0 ? 0 : 16)
+                ctx.font = `400 19px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = theme.textSub
-                ctx.fillText(title, colX, curY + 44)
-                ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.fillText(title, colX, curY + 34)
+                ctx.font = `600 25px ${SHARE_FONT_MONO}`
                 ctx.fillStyle = valColor
-                ctx.fillText(val, colX, curY + 86)
+                ctx.fillText(val, colX, curY + 72)
             }
 
-            const slStr = data.plannedStop !== null && data.plannedStop !== undefined ? formatPrice(data.plannedStop) : '—'
-            const tpStr = data.plannedTarget !== null && data.plannedTarget !== undefined ? formatPrice(data.plannedTarget) : '—'
-            const rrStr = data.plannedRr !== null && data.plannedRr !== undefined ? `1:${data.plannedRr.toFixed(2)}` : '—'
+            const slStr = data.plannedStop !== null && data.plannedStop !== undefined ? formatPrice(data.plannedStop) : '-'
+            const tpStr = data.plannedTarget !== null && data.plannedTarget !== undefined ? formatPrice(data.plannedTarget) : '-'
+            const rrStr = data.plannedRr !== null && data.plannedRr !== undefined ? `1 : ${data.plannedRr.toFixed(2)}` : '-'
 
-            drawPlanCol('Plan SL', slStr, 0, '#f87171')
+            drawPlanCol('Plan SL', slStr, 0, '#fb7185')
             drawPlanCol('Plan TP', tpStr, 1, '#34d399')
             drawPlanCol('Plan R:R', rrStr, 2, '#38bdf8')
-
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)'
-            ctx.beginPath()
-            ctx.moveTo(cx + planColW, curY + 20); ctx.lineTo(cx + planColW, curY + planBoxH - 20)
-            ctx.moveTo(cx + planColW * 2, curY + 20); ctx.lineTo(cx + planColW * 2, curY + planBoxH - 20)
-            ctx.stroke()
             ctx.restore()
-            curY += planBoxH + 20
+            curY += planBoxH + 16
         }
 
-        // F. Trade Thesis
-        if (thesisBoxH > 0 && thesisLines.length > 0) {
+        // F & G. Trade Thesis & Post-Trade Review (Editorial Left Accent Bar, tanpa emoji & tanpa italic)
+        interface EditorialNoteBlockOptions {
+            title: string
+            lines: string[]
+            boxH: number
+            colors: { bar: string; title: string; body: string }
+            typography: { bodyFontSize: number; lineHeight: number }
+        }
+
+        const drawEditorialNoteBlock = ({ title, lines, boxH, colors, typography }: EditorialNoteBlockOptions) => {
+            if (boxH <= 0 || lines.length === 0) return
             ctx.save()
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)'
-            ctx.strokeStyle = `${accent}44`
-            ctx.lineWidth = 1.5
-            ctx.beginPath()
-            ctx.roundRect(cx, curY, contentW, thesisBoxH, 18)
-            ctx.fill()
-            ctx.stroke()
+            ctx.fillStyle = colors.bar
+            ctx.fillRect(cx, curY + 4, 4, boxH - 12)
 
-            ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillStyle = accent
-            ctx.fillText('💡 Trade Thesis', cx + 24, curY + 34)
+            ctx.font = `600 20px ${SHARE_FONT_SANS}`
+            ctx.fillStyle = colors.title
+            ctx.fillText(title, cx + 22, curY + 24)
 
-            ctx.font = 'italic 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'
-            thesisLines.forEach((l, i) => {
-                ctx.fillText(l, cx + 24, curY + 70 + i * 36)
+            ctx.font = `400 ${typography.bodyFontSize}px ${SHARE_FONT_SANS}`
+            ctx.fillStyle = colors.body
+            const bodyStartY = curY + 24 + typography.lineHeight
+            lines.forEach((l, i) => {
+                ctx.fillText(l, cx + 22, bodyStartY + i * typography.lineHeight)
             })
             ctx.restore()
-            curY += thesisBoxH + 20
+            curY += boxH + 18
         }
 
-        // G. Post-Trade Review
-        if (reviewBoxH > 0 && reviewLines.length > 0) {
-            ctx.save()
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.55)'
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)'
-            ctx.lineWidth = 1
-            ctx.beginPath()
-            ctx.roundRect(cx, curY, contentW, reviewBoxH, 18)
-            ctx.fill()
-            ctx.stroke()
-
-            ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillStyle = '#38bdf8'
-            ctx.fillText('📝 Post-Trade Review', cx + 24, curY + 32)
-
-            ctx.font = '22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
-            reviewLines.forEach((l, i) => {
-                ctx.fillText(l, cx + 24, curY + 66 + i * 34)
-            })
-            ctx.restore()
-            curY += reviewBoxH + 20
-        }
+        drawEditorialNoteBlock({
+            title: translate('share.card.thesis'),
+            lines: thesisLines,
+            boxH: thesisBoxH,
+            colors: { bar: accent, title: accent, body: 'rgba(255, 255, 255, 0.88)' },
+            typography: { bodyFontSize: 23, lineHeight: 34 },
+        })
+        drawEditorialNoteBlock({
+            title: translate('share.card.review'),
+            lines: reviewLines,
+            boxH: reviewBoxH,
+            colors: { bar: '#38bdf8', title: '#7dd3fc', body: 'rgba(255, 255, 255, 0.82)' },
+            typography: { bodyFontSize: 22, lineHeight: 32 },
+        })
 
         // H. Footer: Avatar, Trader Handle & Watermark
         const showProfile = branding?.showProfile !== false
@@ -931,7 +891,7 @@ export class CardCanvasEngine {
                     ctx.stroke()
 
                     ctx.fillStyle = '#ffffff'
-                    ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                    ctx.font = `bold 22px ${SHARE_FONT_MONO}`
                     const initText = traderHandle.replace('@', '').slice(0, 2).toUpperCase() || 'TR'
                     const initW = ctx.measureText(initText).width
                     ctx.fillText(initText, avatarX + (avatarSize - initW) / 2, avatarY + 35)
@@ -939,11 +899,11 @@ export class CardCanvasEngine {
                 }
 
                 ctx.save()
-                ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `bold 26px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = '#ffffff'
                 ctx.fillText(traderHandle, avatarX + avatarSize + 18, avatarY + 26)
 
-                ctx.font = '20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `400 20px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = theme.textSub
                 const exitMs = normalizeTimestamp(data.exitTime)
                 ctx.fillText(exitMs ? formatDate(exitMs) : 'Aktif', avatarX + avatarSize + 18, avatarY + 52)
@@ -956,11 +916,11 @@ export class CardCanvasEngine {
                 const logoSize = 42
                 const gap = 12
 
-                ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `bold 22px ${SHARE_FONT_SANS}`
                 const wm1 = 'nitirekso'
                 const w1W = ctx.measureText(wm1).width
 
-                ctx.font = '18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `400 18px ${SHARE_FONT_SANS}`
                 const wm2 = 'Trading Journal'
                 const w2W = ctx.measureText(wm2).width
 
@@ -979,11 +939,11 @@ export class CardCanvasEngine {
                 }
 
                 const textStartX = hasLogo ? startX + logoSize + gap : startX
-                ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `bold 22px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
                 ctx.fillText(wm1, textStartX, curY + 28)
 
-                ctx.font = '18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `400 18px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = theme.textSub
                 ctx.fillText(wm2, textStartX, curY + 50)
                 ctx.restore()
@@ -1090,58 +1050,34 @@ export class CardCanvasEngine {
         const hideNominal = Boolean(privacy?.hideNominal)
         const isProfit = data.netPnlTotal >= 0
 
-        // 1. Header Branding & Periode
+        // 1. Header Branding & Periode (Editorial Precision)
         ctx.save()
         const headerY = padY + 48
-        ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        ctx.font = `bold 30px ${SHARE_FONT_SANS}`
         ctx.fillStyle = '#ffffff'
         ctx.fillText(brandTitle, padX + 36, headerY)
 
         const titleW = ctx.measureText(brandTitle).width
-        ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-        const subW = ctx.measureText(brandSubtitle).width + 24
-        ctx.fillStyle = `${accent}22`
-        ctx.strokeStyle = `${accent}55`
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.roundRect(padX + 36 + titleW + 16, headerY - 24, subW, 30, 6)
-        ctx.fill()
-        ctx.stroke()
-        ctx.fillStyle = accent
-        ctx.fillText(brandSubtitle, padX + 36 + titleW + 28, headerY - 2)
+        ctx.font = `400 18px ${SHARE_FONT_SANS}`
+        ctx.fillStyle = theme.textSub
+        ctx.fillText(`·  ${brandSubtitle}`, padX + 36 + titleW + 14, headerY - 2)
 
-        // Periode badge kanan
-        ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-        const periodW = ctx.measureText(periodLabel).width + 24
+        ctx.font = `400 18px ${SHARE_FONT_SANS}`
+        const periodW = ctx.measureText(periodLabel).width
         const periodX = padX + cardWidth - 36 - periodW
 
-        // Badge Referral jika diaktifkan
         if (branding?.showReferral && branding?.referralCode?.trim()) {
-            const refText = `REF: ${branding.referralCode.trim()}`
-            ctx.font = 'bold 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            const refW = ctx.measureText(refText).width + 20
-            const refX = periodX - refW - 12
-            ctx.beginPath()
-            ctx.roundRect(refX, headerY - 24, refW, 30, 6)
-            ctx.fillStyle = 'rgba(56, 189, 248, 0.15)'
-            ctx.fill()
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.4)'
-            ctx.lineWidth = 1
-            ctx.stroke()
-            ctx.fillStyle = '#38bdf8'
-            ctx.fillText(refText, refX + 10, headerY - 2)
-            ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            const refText = `${translate('share.card.ref')}: ${branding.referralCode.trim()}`
+            ctx.font = `400 16px ${SHARE_FONT_MONO}`
+            const refW = ctx.measureText(refText).width
+            const refX = periodX - refW - 20
+            ctx.fillStyle = theme.textSub
+            ctx.fillText(refText, refX, headerY - 2)
         }
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)'
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.roundRect(periodX, headerY - 24, periodW, 30, 6)
-        ctx.fill()
-        ctx.stroke()
-        ctx.fillStyle = '#cbd5e1'
-        ctx.fillText(periodLabel, periodX + 12, headerY - 2)
+        ctx.font = `600 18px ${SHARE_FONT_SANS}`
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
+        ctx.fillText(periodLabel, periodX, headerY - 2)
         ctx.restore()
 
         // 2. Hero PnL & Win Rate Box
@@ -1160,15 +1096,15 @@ export class CardCanvasEngine {
         ctx.stroke()
 
         // Label NET PNL
-        ctx.font = '16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        ctx.font = `400 15px ${SHARE_FONT_SANS}`
         ctx.fillStyle = theme.textSub
-        ctx.fillText('TOTAL NET REALIZED P&L', heroX + 24, heroY + 34)
+        ctx.fillText(translate('share.card.totalNetRealizedPnl'), heroX + 24, heroY + 34)
 
-        // Nilai PnL
-        ctx.font = 'bold 44px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        // Nilai PnL (Monospace Tabular)
+        ctx.font = `bold 42px ${SHARE_FONT_MONO}`
         ctx.fillStyle = isProfit ? theme.accentProfit : theme.accentLoss
         const pnlText = hideNominal
-            ? (isProfit ? '+★★★★★' : '-★★★★★')
+            ? (isProfit ? '+••••' : '-••••')
             : `${isProfit ? '+' : ''}${formatPnl(data.netPnlTotal)} USDT`
         ctx.fillText(pnlText, heroX + 24, heroY + 86)
 
@@ -1178,19 +1114,19 @@ export class CardCanvasEngine {
         const winBoxX = heroX + heroW - winBoxW - 12
         const winBoxY = heroY + 12
 
-        ctx.fillStyle = `${accent}22`
-        ctx.strokeStyle = `${accent}55`
-        ctx.lineWidth = 1.2
+        ctx.fillStyle = `${accent}20`
+        ctx.strokeStyle = `${accent}50`
+        ctx.lineWidth = 1
         ctx.beginPath()
         ctx.roundRect(winBoxX, winBoxY, winBoxW, winBoxH, 12)
         ctx.fill()
         ctx.stroke()
 
-        ctx.font = 'bold 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-        ctx.fillStyle = '#94a3b8'
-        ctx.fillText('WIN RATE', winBoxX + 20, winBoxY + 30)
+        ctx.font = `400 14px ${SHARE_FONT_SANS}`
+        ctx.fillStyle = '#cbd5e1'
+        ctx.fillText('Win Rate', winBoxX + 20, winBoxY + 30)
 
-        ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+        ctx.font = `bold 34px ${SHARE_FONT_MONO}`
         ctx.fillStyle = accent
         ctx.fillText(`${data.winRate.toFixed(1)}%`, winBoxX + 20, winBoxY + 70)
         ctx.restore()
@@ -1212,11 +1148,11 @@ export class CardCanvasEngine {
             ctx.lineWidth = 1
             ctx.stroke()
 
-            ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            ctx.font = `600 15px ${SHARE_FONT_SANS}`
             ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
             ctx.fillText('EQUITY GROWTH TRAJECTORY', chartX + 20, curY + 26)
 
-            ctx.font = '500 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            ctx.font = `400 14px ${SHARE_FONT_MONO}`
             ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'
             ctx.fillText(`${data.equityCurve.length} points`, chartX + chartW - 90, curY + 26)
 
@@ -1307,11 +1243,11 @@ export class CardCanvasEngine {
                 ctx.lineWidth = 1
                 ctx.stroke()
 
-                ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
+                ctx.font = `400 13px ${SHARE_FONT_SANS}`
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
                 ctx.fillText(item.label, gx + 14, gy + 22)
 
-                ctx.font = 'bold 17px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `600 17px ${SHARE_FONT_MONO}`
                 ctx.fillStyle = '#ffffff'
                 ctx.fillText(item.value, gx + 14, gy + (gridItemH >= 70 ? 54 : 46))
             })
@@ -1335,10 +1271,10 @@ export class CardCanvasEngine {
 
             const drawCol = (label: string, val: string, idx: number, color = '#ffffff') => {
                 const cxCol = heroX + colW * idx + 20
-                ctx.font = '16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `400 16px ${SHARE_FONT_SANS}`
                 ctx.fillStyle = theme.textSub
                 ctx.fillText(label, cxCol, curY + 34)
-                ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `bold 26px ${SHARE_FONT_MONO}`
                 ctx.fillStyle = color
                 ctx.fillText(val, cxCol, curY + 74)
             }
@@ -1363,23 +1299,20 @@ export class CardCanvasEngine {
             curY += gridH + 16
         }
 
-        // 5. Catatan Trader (Trader Note) jika ada
+        // 5. Catatan Trader (Trader Note) dengan garis aksen kiri (tanpa italic)
         if (data.traderNote?.trim()) {
             ctx.save()
-            ctx.font = 'italic 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
-            const noteLines = wrapCanvasText(ctx, `“${data.traderNote.trim()}”`, heroW - 40)
-            const noteH = noteLines.length * 24 + 16
-            ctx.beginPath()
-            ctx.roundRect(heroX, curY, heroW, noteH, 10)
-            ctx.fillStyle = `${accent}15`
-            ctx.fill()
-            ctx.strokeStyle = `${accent}33`
-            ctx.lineWidth = 1
-            ctx.stroke()
+            ctx.font = `400 16px ${SHARE_FONT_SANS}`
+            const formattedNote = formatShareNoteText(data.traderNote, false)
+            const noteLines = wrapCanvasText(ctx, formattedNote, heroW - 28)
+            const noteH = noteLines.length * 24 + 8
 
-            ctx.fillStyle = '#ffffff'
+            ctx.fillStyle = accent
+            ctx.fillRect(heroX, curY + 2, 3, noteH - 4)
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
             noteLines.forEach((line, i) => {
-                ctx.fillText(line, heroX + 20, curY + 24 + i * 24)
+                ctx.fillText(line, heroX + 16, curY + 18 + i * 24)
             })
             ctx.restore()
         }
@@ -1416,23 +1349,23 @@ export class CardCanvasEngine {
                 ctx.lineWidth = 2
                 ctx.stroke()
 
-                ctx.font = 'bold 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                ctx.font = `bold 15px ${SHARE_FONT_MONO}`
                 ctx.fillStyle = '#ffffff'
                 const initials = traderHandle.replace('@', '').slice(0, 2).toUpperCase() || 'TR'
                 ctx.fillText(initials, avatarX + 8, avatarY + 24)
             }
 
-            ctx.font = 'bold 17px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            ctx.font = `bold 17px ${SHARE_FONT_SANS}`
             ctx.fillStyle = '#ffffff'
             ctx.fillText(traderHandle, avatarX + 46, avatarY + 16)
 
-            ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            ctx.font = `400 13px ${SHARE_FONT_SANS}`
             ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
             ctx.fillText('Verified Trader • nitirekso.app', avatarX + 46, avatarY + 34)
         }
 
         if (branding?.showWatermark !== false) {
-            ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+            ctx.font = `400 15px ${SHARE_FONT_SANS}`
             ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'
             const wm = `${brandTitle} • ${formatDate(Date.now())}`
             const wmW = ctx.measureText(wm).width

@@ -39,6 +39,16 @@ export interface BgTemplate {
 
 export const BG_TEMPLATES: BgTemplate[] = [
     {
+        id: 'nitirekso-signature',
+        label: 'nitirekso Signature',
+        bg: 'linear-gradient(155deg, #141416 0%, #0E0E11 55%, #0B0B0D 100%)',
+        accentProfit: '#10B981',
+        accentLoss: '#F43F5E',
+        textSub: 'rgba(234, 230, 223, 0.65)',
+        border: 'rgba(212, 163, 89, 0.28)',
+        isTransparent: false
+    },
+    {
         id: 'dark-navy',
         label: 'Dark Navy',
         bg: 'linear-gradient(145deg, #0d1117 0%, #0a0e1a 50%, #060912 100%)',
@@ -281,7 +291,7 @@ export const BUILTIN_TEMPLATES: ShareCardTemplate[] = [
         id: 'default-pro',
         name: 'Standar Pro',
         isBuiltin: true,
-        bgPresetId: 'dark-navy',
+        bgPresetId: 'nitirekso-signature',
         isCustomBg: false,
         bgDimming: 75,
         showSide: true,
@@ -399,7 +409,7 @@ function createDefaultShareSettings(): ShareSettings {
         bingxLogoUrl: null,
         bingxReferralCode: '',
         showReferral: true,
-        bgPresetId: 'dark-navy',
+        bgPresetId: 'nitirekso-signature',
         customBgId: null,
         customBgUrl: null,
         isCustomBg: false,
@@ -1256,7 +1266,7 @@ export function resolveInitialShareBgState(params: {
 }): ResolvedShareBgState {
     const { savedSettings, activeTemplate, allBgTemplates, customBgList } = params
 
-    const preferredPresetId = savedSettings.bgPresetId || activeTemplate?.bgPresetId || 'dark-navy'
+    const preferredPresetId = savedSettings.bgPresetId || activeTemplate?.bgPresetId || 'nitirekso-signature'
     const selectedBgIdx = Math.max(
         0,
         allBgTemplates.findIndex((t) => t.id === preferredPresetId)

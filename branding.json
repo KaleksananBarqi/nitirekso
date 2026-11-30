@@ -6,15 +6,18 @@
         "rekso": "Menjaga, merawat modal, dan mengevaluasi konsistensi trading"
     },
     "colors": {
-        "primary": "#9333EA",
-        "primaryHover": "#7E22CE",
-        "primaryLight": "#A855F7",
-        "background": "#0C0B14",
-        "card": "#151322",
-        "cardHover": "#1C192E",
-        "border": "#262338",
-        "foreground": "#F8F7FC",
-        "mutedForeground": "#9B98AE",
+        "primary": "#141416",
+        "primaryHover": "#27272B",
+        "primaryLight": "#EAE6DF",
+        "accent": "#D4A359",
+        "accentLight": "#7C5819",
+        "background": "#0B0B0D",
+        "paper": "#F6F3EC",
+        "card": "#141416",
+        "cardHover": "#1C1C20",
+        "border": "#27272B",
+        "foreground": "#EAE6DF",
+        "mutedForeground": "#A1A1AA",
         "profit": "#10B981",
         "loss": "#F43F5E"
     }

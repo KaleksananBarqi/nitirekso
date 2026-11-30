@@ -11,6 +11,7 @@
  */
 
 import { CardCanvasEngine } from './card-canvas-engine'
+import { ensureShareFontsLoaded } from './fonts'
 import { composeAspectFrame } from '../share-frame'
 import {
     captureAndExportVideo,
@@ -79,6 +80,73 @@ async function seekVideoToTime(vid: HTMLVideoElement, timeSec: number): Promise<
     } else {
         await new Promise((r) => setTimeout(r, 8))
     }
+}
+
+/**
+ * Menggambar sumber frame yang memiliki siklus hidup `.close()` (`VideoFrame` / `ImageBitmap`)
+ * ke kanvas target lalu langsung membebaskan memorinya.
+ */
+function drawClosableSourceToCanvas(
+    ctx: CanvasRenderingContext2D,
+    targetCanvas: HTMLCanvasElement,
+    source: CanvasImageSource & { close(): void },
+    width: number,
+    height: number
+): HTMLCanvasElement {
+    try {
+        ctx.clearRect(0, 0, width, height)
+        ctx.drawImage(source, 0, 0, width, height)
+        return targetCanvas
+    } finally {
+        source.close()
+    }
+}
+
+/**
+ * Mengekstrak frame aktif dari HTMLVideoElement ke kanvas perantara melalui VideoFrame / ImageBitmap.
+ * Diperlukan karena WebKitGTK (Linux) mengabaikan `ctx.drawImage(HTMLVideoElement)` dan menggambar
+ * transparan ketika elemen video berada di luar viewport, ber-opacity 0, atau sedang dijeda.
+ */
+async function captureVideoFrameCanvas(
+    video: HTMLVideoElement,
+    targetCanvas: HTMLCanvasElement
+): Promise<HTMLCanvasElement | HTMLVideoElement> {
+    const vw = video.videoWidth
+    const vh = video.videoHeight
+    if (!vw || !vh) return video
+
+    if (targetCanvas.width !== vw || targetCanvas.height !== vh) {
+        targetCanvas.width = vw
+        targetCanvas.height = vh
+    }
+    const ctx = targetCanvas.getContext('2d')
+    if (!ctx) return video
+
+    if (typeof VideoFrame !== 'undefined') {
+        try {
+            const vf = new VideoFrame(video)
+            return drawClosableSourceToCanvas(
+                ctx,
+                targetCanvas,
+                vf as unknown as CanvasImageSource & { close(): void },
+                vw,
+                vh
+            )
+        } catch {
+            // Lanjut ke fallback createImageBitmap
+        }
+    }
+
+    if (typeof createImageBitmap === 'function') {
+        try {
+            const bmp = await createImageBitmap(video)
+            return drawClosableSourceToCanvas(ctx, targetCanvas, bmp, vw, vh)
+        } catch {
+            // Lanjut ke fallback HTMLVideoElement langsung
+        }
+    }
+
+    return video
 }
 
 /**
@@ -299,24 +367,35 @@ export async function exportCardMedia(options: MediaExportOptions): Promise<Medi
     }
 
     try {
+        await ensureShareFontsLoaded()
         // Kanvas perantara untuk render kartu murni sebelum pembingkaian
         let rawCardCanvas: HTMLCanvasElement | null = null
+        // Kanvas snapshot frame video wallpaper agar kompatibel dengan WebKitGTK
+        let videoFrameCanvas: HTMLCanvasElement | null = null
 
         const renderFrame = async (targetCanvas: HTMLCanvasElement, context?: FrameRenderContext): Promise<void> => {
             const currentTimeSec = context?.currentTimeSec ?? 0
 
-            // Sinkronkan video wallpaper ke detik yang tepat
+            // Sinkronkan video wallpaper ke detik yang tepat lalu ekstrak snapshot frame-nya
+            let frameMedia: any = wpMedia
             if (activeVideo) {
                 await seekVideoToTime(activeVideo, currentTimeSec)
+                if (!videoFrameCanvas) {
+                    videoFrameCanvas = createOffscreenCanvas(
+                        activeVideo.videoWidth || 1080,
+                        activeVideo.videoHeight || 1080
+                    )
+                }
+                frameMedia = await captureVideoFrameCanvas(activeVideo, videoFrameCanvas)
             }
 
             // Pastikan tema kanvas menyertakan media wallpaper terbaru
-            const frameSpec: CardRenderSpec = wpMedia
+            const frameSpec: CardRenderSpec = frameMedia
                 ? {
                     ...options.spec,
                     theme: {
                         ...options.spec.theme,
-                        customMedia: wpMedia
+                        customMedia: frameMedia
                     }
                 }
                 : options.spec
@@ -331,7 +410,7 @@ export async function exportCardMedia(options: MediaExportOptions): Promise<Medi
                     bgSource: options.frameBgSource ?? 'card-blur',
                     blurPx: options.frameBlur ?? 25,
                     dimPercent: options.frameDim ?? 40,
-                    wallpaperSource: wpMedia
+                    wallpaperSource: frameMedia
                 })
             } else {
                 CardCanvasEngine.render(frameSpec, targetCanvas)

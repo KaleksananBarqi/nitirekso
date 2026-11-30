@@ -18,50 +18,94 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* Font lokal ter-bundle (offline-first) untuk kartu Share PnL & Analytics */
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    src: url('../assets/fonts/PlusJakartaSans-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    src: url('../assets/fonts/PlusJakartaSans-SemiBold.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    src: url('../assets/fonts/PlusJakartaSans-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    src: url('../assets/fonts/JetBrainsMono-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    src: url('../assets/fonts/JetBrainsMono-SemiBold.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    src: url('../assets/fonts/JetBrainsMono-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
 /* ============================================================
    LANGKAH 2 — Variabel CSS (DI LUAR @layer base)
    ============================================================ */
 
 :root {
-    /* --- Semantik dasar (mode terang — Kertas Editorial) --- */
-    --bg-shell: #E8E8EC;
-    --background: #F5F5F7;
-    --foreground: #1D1D1F;
+    /* --- Semantik dasar (mode terang: Kertas Editorial v2) --- */
+    --bg-shell: #ECE7DC;
+    --background: #F6F3EC;
+    --foreground: #141416;
 
-    --card: #FFFFFF;
-    --card-foreground: #1D1D1F;
+    --card: #FAF8F4;
+    --card-foreground: #141416;
 
-    --popover: #FFFFFF;
-    --popover-foreground: #1D1D1F;
+    --popover: #FAF8F4;
+    --popover-foreground: #141416;
 
-    --primary: #7E22CE;
-    --primary-foreground: #FFFFFF;
+    --primary: #7C5819;
+    --primary-foreground: #FAF8F4;
 
-    --secondary: #EBEBF0;
-    --secondary-foreground: #1D1D1F;
+    --secondary: #EDE7DA;
+    --secondary-foreground: #141416;
 
-    --muted: #EFEFF4;
-    --muted-foreground: #5C5C62;
+    --muted: #F0ECE3;
+    --muted-foreground: #57534E;
 
-    --accent: #EFE6FA;
-    --accent-foreground: #1D1D1F;
+    --accent: #EFE8D8;
+    --accent-foreground: #141416;
 
     --destructive: #B91C1C;
     --destructive-foreground: #FFFFFF;
 
-    --border: #D4D4DA;
-    --input: #C6C6CE;
-    --ring: #7E22CE;
+    --border: #DDD6C8;
+    --input: #CFC7B7;
+    --ring: #7C5819;
 
     /* --- Warna trading (mode terang) --- */
     --profit: #047857;
     --profit-foreground: #FFFFFF;
     --loss: #B91C1C;
     --loss-foreground: #FFFFFF;
-    --flat: #5C5C62;
+    --flat: #57534E;
 
     /* --- Chart --- */
-    --chart-1: #7E22CE;
+    --chart-1: #7C5819;
     --chart-2: #047857;
     --chart-3: #B45309;
     --chart-4: #0369A1;
@@ -73,45 +117,45 @@
 }
 
 .dark {
-    /* --- Semantik dasar nitirekso (mode gelap — Obsidian Amethyst) --- */
-    --bg-shell: #07060C;
-    --background: #0C0B14;
-    --foreground: #F8F7FC;
+    /* --- Semantik dasar nitirekso (mode gelap: Nitirekso Obsidian v2) --- */
+    --bg-shell: #060608;
+    --background: #0B0B0D;
+    --foreground: #EAE6DF;
 
-    --card: #151322;
-    --card-foreground: #F8F7FC;
+    --card: #141416;
+    --card-foreground: #EAE6DF;
 
-    --popover: #151322;
-    --popover-foreground: #F8F7FC;
+    --popover: #141416;
+    --popover-foreground: #EAE6DF;
 
-    --primary: #9333EA;
-    --primary-foreground: #FFFFFF;
+    --primary: #D4A359;
+    --primary-foreground: #141416;
 
-    --secondary: #1E1B2E;
-    --secondary-foreground: #F8F7FC;
+    --secondary: #1D1D21;
+    --secondary-foreground: #EAE6DF;
 
-    --muted: #1A1729;
-    --muted-foreground: #A6A3BA;
+    --muted: #18181B;
+    --muted-foreground: #A1A1AA;
 
-    --accent: #241C38;
-    --accent-foreground: #F8F7FC;
+    --accent: #241F16;
+    --accent-foreground: #EAE6DF;
 
     --destructive: #F43F5E;
     --destructive-foreground: #FFFFFF;
 
-    --border: #28243A;
-    --input: #342F4B;
-    --ring: #9333EA;
+    --border: #27272B;
+    --input: #34343A;
+    --ring: #D4A359;
 
     /* --- Warna trading (mode gelap) --- */
     --profit: #10B981;
-    --profit-foreground: #07060C;
+    --profit-foreground: #060608;
     --loss: #F43F5E;
-    --loss-foreground: #07060C;
-    --flat: #A6A3BA;
+    --loss-foreground: #060608;
+    --flat: #A1A1AA;
 
     /* --- Chart (mode gelap) --- */
-    --chart-1: #9333EA;
+    --chart-1: #D4A359;
     --chart-2: #10B981;
     --chart-3: #F59E0B;
     --chart-4: #38BDF8;

@@ -9,7 +9,17 @@ import {
 } from '../../lib/shareSettings'
 import { nitireksoLogo } from '../../lib/exchangeAssets'
 import { useHidePnl } from '../../hooks/useHidePnl'
-import { getGradientDimmingStyle, type CardRenderSpec, type SingleTradeData } from '../../lib/share'
+import { useI18n } from '../../lib/i18n'
+import {
+    formatEmotionLabel,
+    formatShareNoteText,
+    getExecutionGradeColor,
+    getGradientDimmingStyle,
+    SHARE_FONT_MONO,
+    SHARE_FONT_SANS,
+    type CardRenderSpec,
+    type SingleTradeData
+} from '../../lib/share'
 
 export interface PnlCardProps {
     /**
@@ -155,9 +165,19 @@ export function PnlCard(props: PnlCardProps) {
     }
 
     const { hidePnl: hookHidePnl } = useHidePnl()
+    const { t } = useI18n()
     const hidePnl = privacy?.hideNominal ?? hookHidePnl
     const isTransparentMode = !isCustomBgActive && bg.isTransparent
     const hasReferralDisplay = showReferral && !!activeReferral.trim()
+    const isShort = tradeDirection === 'SHORT'
+    const formattedThesis = useMemo(
+        () => formatShareNoteText(customThesis, showFullText),
+        [customThesis, showFullText]
+    )
+    const formattedReview = useMemo(
+        () => formatShareNoteText(customReview, showFullText),
+        [customReview, showFullText]
+    )
 
     const playableBgUrl = useMemo(() => {
         return getPlayableMediaUrl(customBgUrl, customBgMediaType) || customBgUrl
@@ -197,8 +217,9 @@ export function PnlCard(props: PnlCardProps) {
         <div
             className="relative overflow-hidden transition-all duration-200 select-none"
             style={{
-                borderRadius: 24,
+                borderRadius: 20,
                 padding: '24px 28px 20px',
+                fontFamily: SHARE_FONT_SANS,
                 background: isCustomBgActive
                     ? 'transparent'
                     : isTransparentMode
@@ -247,144 +268,110 @@ export function PnlCard(props: PnlCardProps) {
                 </>
             )}
 
-            {/* Grid Texture & Ambient Glow Overlay */}
-            <div
-                className="pointer-events-none absolute inset-0 opacity-[0.03]"
-                style={{
-                    backgroundImage: 'radial-gradient(circle, #fff 1px, transparent 1px)',
-                    backgroundSize: '16px 16px',
-                }}
-            />
-            <div
-                className="pointer-events-none absolute -top-20 -left-20 w-60 h-60 rounded-full blur-3xl opacity-15"
-                style={{ backgroundColor: accent }}
-            />
-
             <div className="relative z-10 flex flex-col gap-4">
-                {/* Header: Logo Brand + Badge Exchange & Referral */}
-                <div className="flex items-start justify-between">
+                {/* Header: Identitas Brand + Exchange & Referral (tanpa tumpukan capsule pill) */}
+                <div
+                    className="flex items-start justify-between gap-4 pb-3 border-b"
+                    style={{ borderColor: 'rgba(255, 255, 255, 0.10)' }}
+                >
                     <div>
-                        <div className="text-xl font-black tracking-wider text-white">
+                        <div className="text-base font-bold tracking-tight text-white">
                             {brandTitle}
                         </div>
-                        <div
-                            className="text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded-full inline-block mt-0.5"
-                            style={{
-                                backgroundColor: `${accent}20`,
-                                color: accent,
-                                border: `1px solid ${accent}40`,
-                            }}
-                        >
+                        <div className="text-xs font-normal mt-0.5" style={{ color: bg.textSub }}>
                             {brandSubtitle}
                         </div>
                     </div>
-                    {/* Sisi Kanan: Logo Exchange / Badge + Referral Pill */}
-                    <div className="flex flex-col items-end gap-1.5">
+                    <div className="flex flex-col items-end gap-0.5">
                         {activeLogoUrl ? (
                             <img
                                 src={activeLogoUrl}
                                 alt={selectedExchange}
-                                className="h-6 max-w-[100px] object-contain drop-shadow-xs"
+                                className="h-5 max-w-[100px] object-contain"
                             />
                         ) : (
-                            <div
-                                className="text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-md"
-                                style={{
-                                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                                    color: '#cbd5e1',
-                                    border: '1px solid rgba(255, 255, 255, 0.15)',
-                                }}
-                            >
+                            <div className="text-xs font-semibold tracking-wide text-white/90">
                                 {selectedExchange}
                             </div>
                         )}
                         {hasReferralDisplay && (
                             <div
-                                className="text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-md flex items-center gap-1 shadow-xs"
-                                style={{
-                                    backgroundColor: 'rgba(56, 189, 248, 0.15)',
-                                    color: '#38bdf8',
-                                    border: '1px solid rgba(56, 189, 248, 0.35)',
-                                }}
+                                className="text-[11px] font-normal"
+                                style={{ fontFamily: SHARE_FONT_MONO, color: bg.textSub }}
                             >
-                                <span className="opacity-70 font-semibold">Ref:</span>
-                                <span>{activeReferral}</span>
+                                {t('share.card.ref')}: {activeReferral}
                             </div>
                         )}
                     </div>
                 </div>
 
-                {/* Info Trade: Pair + Direction + Leverage */}
-                <div className="flex items-center gap-3">
-                    <span className="text-2xl font-black text-white tracking-wide">
-                        {tradeSymbol}
-                    </span>
-                    {showSide && (
-                        <>
-                            <span className="text-white/30 text-lg font-light">|</span>
+                {/* Info Trade: Pair + Direction/Leverage + Metadata Inline */}
+                <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-2xl font-bold text-white tracking-tight">
+                            {tradeSymbol}
+                        </span>
+                        {showSide && (
                             <span
-                                className="text-sm font-black px-2.5 py-0.5 rounded-md tracking-wider uppercase shadow-xs"
-                                style={{ backgroundColor: `${accent}25`, color: accent }}
-                            >
-                                {tradeDirection}
-                            </span>
-                            <span className="text-sm font-bold text-white/90 bg-white/10 px-2 py-0.5 rounded-md">
-                                {tradeLeverage}X
-                            </span>
-                        </>
-                    )}
-                </div>
-
-                {/* Journal Meta Badges: Setup, Grade, Emosi */}
-                {((showSetup && setupTag) || (showGrade && executionGrade) || (showEmotion && emotionTag)) && (
-                    <div className="flex flex-wrap items-center gap-1.5 -mt-1">
-                        {showSetup && setupTag && (
-                            <span
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border shadow-2xs"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded"
                                 style={{
-                                    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                                    borderColor: 'rgba(255, 255, 255, 0.14)',
-                                    color: '#e2e8f0',
+                                    fontFamily: SHARE_FONT_MONO,
+                                    backgroundColor: `${accent}20`,
+                                    color: accent,
+                                    border: `1px solid ${accent}40`,
                                 }}
                             >
-                                <span>🎯</span>
-                                <span>{setupTag}</span>
-                            </span>
-                        )}
-                        {showGrade && executionGrade && (
-                            <span
-                                className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border shadow-2xs"
-                                style={{
-                                    backgroundColor: executionGrade === 'A' ? 'rgba(16, 185, 129, 0.15)' : executionGrade === 'B' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                                    borderColor: executionGrade === 'A' ? 'rgba(16, 185, 129, 0.35)' : executionGrade === 'B' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(245, 158, 11, 0.35)',
-                                    color: executionGrade === 'A' ? '#10b981' : executionGrade === 'B' ? '#38bdf8' : '#f59e0b',
-                                }}
-                            >
-                                Grade {executionGrade}
-                            </span>
-                        )}
-                        {showEmotion && emotionTag && (
-                            <span
-                                className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border shadow-2xs"
-                                style={{
-                                    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                                    borderColor: 'rgba(255, 255, 255, 0.10)',
-                                    color: '#94a3b8',
-                                }}
-                            >
-                                <span>💭</span>
-                                <span>{emotionTag}</span>
+                                <svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true">
+                                    {isShort
+                                        ? <polygon points="4,7 7.5,1 0.5,1" />
+                                        : <polygon points="4,1 7.5,7 0.5,7" />}
+                                </svg>
+                                <span>{tradeDirection} {tradeLeverage}X</span>
                             </span>
                         )}
                     </div>
-                )}
 
-                {/* Hero Stat: ROI % (Teks Berskala Otomatis) */}
+                    {/* Journal Meta Row (tanpa emoji dan tanpa capsule pill) */}
+                    {((showSetup && setupTag) || (showGrade && executionGrade) || (showEmotion && emotionTag)) && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-white/80">
+                            {showSetup && setupTag && (
+                                <span>
+                                    <span style={{ color: bg.textSub }}>{t('share.card.setup')}: </span>
+                                    <strong className="font-semibold text-white">{setupTag}</strong>
+                                </span>
+                            )}
+                            {showSetup && setupTag && ((showGrade && executionGrade) || (showEmotion && emotionTag)) && (
+                                <span className="text-white/25" aria-hidden="true">/</span>
+                            )}
+                            {showGrade && executionGrade && (
+                                <span
+                                    className="font-semibold"
+                                    style={{
+                                        color: getExecutionGradeColor(executionGrade),
+                                    }}
+                                >
+                                    {t('share.card.grade')} {executionGrade}
+                                </span>
+                            )}
+                            {showGrade && executionGrade && showEmotion && emotionTag && (
+                                <span className="text-white/25" aria-hidden="true">/</span>
+                            )}
+                            {showEmotion && emotionTag && (
+                                <span>
+                                    <span style={{ color: bg.textSub }}>{t('share.card.state')}: </span>
+                                    <span className="font-normal text-white/90">{formatEmotionLabel(emotionTag)}</span>
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                {/* Hero Stat: ROI % (Monospace Tabular) */}
                 {showRoi && (
-                    <div className="my-1">
+                    <div className="my-0.5">
                         <div
-                            className="text-5xl font-black tracking-tight leading-none overflow-hidden text-ellipsis whitespace-nowrap"
-                            style={{ color: accent }}
+                            className="text-5xl font-bold tracking-tight leading-none overflow-hidden text-ellipsis whitespace-nowrap tabular-nums"
+                            style={{ color: accent, fontFamily: SHARE_FONT_MONO }}
                         >
                             {formatPercent(roiPercent)}
                         </div>
@@ -393,13 +380,16 @@ export function PnlCard(props: PnlCardProps) {
 
                 {/* Nominal PnL (USDT) + R-Multiple Inline */}
                 {showPnl && (
-                    <div className="-mt-1 flex items-baseline gap-2.5">
-                        <span className="text-xl font-bold tracking-tight text-white/95">
+                    <div
+                        className="-mt-1 flex items-baseline gap-2.5 tabular-nums"
+                        style={{ fontFamily: SHARE_FONT_MONO }}
+                    >
+                        <span className="text-lg font-bold tracking-tight text-white/95">
                             {hidePnl ? '••••' : `${formatPnl(tradeRealizedPnl)} USDT`}
                         </span>
                         {tradeRMultiple !== null && tradeRMultiple !== undefined && (
                             <span
-                                className="text-base font-extrabold tracking-wide"
+                                className="text-sm font-semibold"
                                 style={{
                                     color: tradeRMultiple > 0
                                         ? bg.accentProfit
@@ -414,136 +404,119 @@ export function PnlCard(props: PnlCardProps) {
                     </div>
                 )}
 
-                {/* Data Grid: 4 Kolom */}
+                {/* Data Grid: 4 Kolom (Monospace Tabular) */}
                 <div
-                    className="grid grid-cols-4 gap-2 pt-2 pb-1 border-t border-b"
-                    style={{ borderColor: 'rgba(255, 255, 255, 0.08)' }}
+                    className="grid grid-cols-4 gap-2 py-2.5 border-t border-b"
+                    style={{ borderColor: 'rgba(255, 255, 255, 0.10)' }}
                 >
                     <div>
-                        <div className="text-[10px] font-medium tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
-                            Entry Price
+                        <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
+                            {t('share.card.entry')}
                         </div>
-                        <div className="text-xs font-bold text-white truncate">
+                        <div className="text-xs font-semibold text-white truncate tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
                             {formatPrice(tradeEntryPrice)}
                         </div>
                         {showTradeTimes && entryTimeMs > 0 && (
-                            <div className="text-[9px] mt-0.5 leading-tight truncate" style={{ color: bg.textSub }}>
+                            <div className="text-[10px] mt-0.5 leading-tight truncate" style={{ color: bg.textSub }}>
                                 {formatDateTime(entryTimeMs)}
                             </div>
                         )}
                     </div>
                     <div>
-                        <div className="text-[10px] font-medium tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
-                            Exit Price
+                        <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
+                            {t('share.card.exit')}
                         </div>
-                        <div className="text-xs font-bold text-white truncate">
+                        <div className="text-xs font-semibold text-white truncate tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
                             {formatPrice(tradeExitPrice)}
                         </div>
                         {showTradeTimes && (
-                            <div className="text-[9px] mt-0.5 leading-tight truncate" style={{ color: bg.textSub }}>
-                                {exitTimeMs > 0 ? formatDateTime(exitTimeMs) : 'Posisi Terbuka'}
+                            <div className="text-[10px] mt-0.5 leading-tight truncate" style={{ color: bg.textSub }}>
+                                {exitTimeMs > 0 ? formatDateTime(exitTimeMs) : t('share.card.openPosition')}
                             </div>
                         )}
                     </div>
                     <div>
-                        <div className="text-[10px] font-medium tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
-                            Duration
+                        <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
+                            {t('share.card.duration')}
                         </div>
-                        <div className="text-xs font-bold text-white truncate">{showDuration ? duration : '—'}</div>
+                        <div className="text-xs font-semibold text-white truncate tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                            {showDuration ? duration : '-'}
+                        </div>
                     </div>
                     <div>
-                        <div className="text-[10px] font-medium tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
+                        <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
                             R-Multiple
                         </div>
                         <div
-                            className="text-xs font-bold truncate"
+                            className="text-xs font-semibold truncate tabular-nums"
                             style={{
+                                fontFamily: SHARE_FONT_MONO,
                                 color: tradeRMultiple !== null && tradeRMultiple !== undefined
                                     ? (tradeRMultiple > 0 ? bg.accentProfit : tradeRMultiple < 0 ? bg.accentLoss : '#ffffff')
                                     : '#ffffff',
                             }}
                         >
-                            {tradeRMultiple !== null && tradeRMultiple !== undefined ? formatR(tradeRMultiple) : '—'}
+                            {tradeRMultiple !== null && tradeRMultiple !== undefined ? formatR(tradeRMultiple) : '-'}
                         </div>
                     </div>
                 </div>
 
-                {/* Planned Risk Grid: Planned SL, Planned TP, Planned R:R */}
+                {/* Planned Risk Strip (tanpa kotak border berat) */}
                 {showPlan && (
-                    <div
-                        className="grid grid-cols-3 gap-2 px-3 py-2 rounded-xl border -mt-1 shadow-2xs"
-                        style={{
-                            backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                            borderColor: 'rgba(255, 255, 255, 0.08)',
-                        }}
-                    >
+                    <div className="grid grid-cols-3 gap-2 -mt-1">
                         <div>
-                            <div className="text-[9px] font-bold tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
+                            <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
                                 Plan SL
                             </div>
-                            <div className="text-xs font-black text-rose-400 truncate">
-                                {plannedStop !== null ? formatPrice(plannedStop) : '—'}
+                            <div className="text-xs font-semibold text-rose-400 truncate tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                {plannedStop !== null ? formatPrice(plannedStop) : '-'}
                             </div>
                         </div>
                         <div>
-                            <div className="text-[9px] font-bold tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
+                            <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
                                 Plan TP
                             </div>
-                            <div className="text-xs font-black text-emerald-400 truncate">
-                                {plannedTarget !== null ? formatPrice(plannedTarget) : '—'}
+                            <div className="text-xs font-semibold text-emerald-400 truncate tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                {plannedTarget !== null ? formatPrice(plannedTarget) : '-'}
                             </div>
                         </div>
                         <div>
-                            <div className="text-[9px] font-bold tracking-wider uppercase mb-0.5" style={{ color: bg.textSub }}>
+                            <div className="text-[11px] font-normal mb-0.5" style={{ color: bg.textSub }}>
                                 Plan R:R
                             </div>
-                            <div className="text-xs font-black text-sky-400 truncate">
-                                {plannedRr !== null ? `1 : ${plannedRr.toFixed(2)}` : '—'}
+                            <div className="text-xs font-semibold text-sky-400 truncate tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                {plannedRr !== null ? `1 : ${plannedRr.toFixed(2)}` : '-'}
                             </div>
                         </div>
                     </div>
                 )}
 
-                {/* Trade Thesis Box */}
-                {showThesis && customThesis.trim() && (
+                {/* Trade Thesis Editorial Block (tanpa emoji, tanpa italic, garis aksen kiri) */}
+                {showThesis && formattedThesis && (
                     <div
-                        className="rounded-xl p-3 border -mt-1 transition-all"
-                        style={{
-                            backgroundColor: 'rgba(15, 23, 42, 0.65)',
-                            borderColor: `${accent}33`,
-                        }}
+                        className="pl-3.5 border-l-2 space-y-1"
+                        style={{ borderColor: accent }}
                     >
-                        <div
-                            className="text-[10px] font-bold tracking-wider uppercase flex items-center gap-1.5 mb-1"
-                            style={{ color: accent }}
-                        >
-                            <span>💡</span>
-                            <span>Trade Thesis</span>
+                        <div className="text-[11px] font-semibold tracking-wide" style={{ color: accent }}>
+                            {t('share.card.thesis')}
                         </div>
                         <p
                             className={
                                 !showFullText
-                                    ? "text-xs italic text-white/90 leading-relaxed font-normal line-clamp-4"
-                                    : "text-xs italic text-white/90 leading-relaxed font-normal whitespace-pre-wrap"
+                                    ? "text-xs text-white/85 leading-relaxed font-normal line-clamp-4"
+                                    : "text-xs text-white/85 leading-relaxed font-normal whitespace-pre-wrap"
                             }
                         >
-                            "{customThesis.trim()}"
+                            {formattedThesis}
                         </p>
                     </div>
                 )}
 
-                {/* Post-Trade Review Box */}
-                {showReview && customReview.trim() && (
-                    <div
-                        className="rounded-xl p-3 border -mt-1 transition-all"
-                        style={{
-                            backgroundColor: 'rgba(15, 23, 42, 0.55)',
-                            borderColor: 'rgba(148, 163, 184, 0.2)',
-                        }}
-                    >
-                        <div className="text-[10px] font-bold tracking-wider uppercase flex items-center gap-1.5 mb-1 text-sky-400">
-                            <span>📝</span>
-                            <span>Post-Trade Review</span>
+                {/* Post-Trade Review Editorial Block */}
+                {showReview && formattedReview && (
+                    <div className="pl-3.5 border-l-2 border-sky-400/70 space-y-1">
+                        <div className="text-[11px] font-semibold tracking-wide text-sky-300">
+                            {t('share.card.review')}
                         </div>
                         <p
                             className={
@@ -552,7 +525,7 @@ export function PnlCard(props: PnlCardProps) {
                                     : "text-xs text-white/80 leading-relaxed whitespace-pre-wrap"
                             }
                         >
-                            {customReview.trim()}
+                            {formattedReview}
                         </p>
                     </div>
                 )}

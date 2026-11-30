@@ -212,7 +212,21 @@ const DICTIONARY = {
         'common.cancel': 'Batal',
         'common.close': 'Tutup',
         'common.savedTo': 'Kesimpen ing: {path}',
-        'common.saveCancelled': 'Simpen berkas dibatalake.'
+        'common.saveCancelled': 'Simpen berkas dibatalake.',
+
+        // Label Kartu Share PnL & Analitik
+        'share.card.ref': 'Ref',
+        'share.card.setup': 'Setup',
+        'share.card.grade': 'Grade',
+        'share.card.state': 'Kondisi',
+        'share.card.entry': 'Entry',
+        'share.card.exit': 'Exit',
+        'share.card.duration': 'Durasi',
+        'share.card.openPosition': 'Posisi Mbukak',
+        'share.card.thesis': 'Trade Thesis',
+        'share.card.review': 'Post-Trade Review',
+        'share.card.totalNetProfit': 'Total Profit Resik',
+        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L'
     },
     id: {
         // Brand & Navigasi
@@ -386,7 +400,21 @@ const DICTIONARY = {
         'common.cancel': 'Batal',
         'common.close': 'Tutup',
         'common.savedTo': 'Tersimpan di: {path}',
-        'common.saveCancelled': 'Penyimpanan berkas dibatalkan.'
+        'common.saveCancelled': 'Penyimpanan berkas dibatalkan.',
+
+        // Label Kartu Share PnL & Analitik
+        'share.card.ref': 'Ref',
+        'share.card.setup': 'Setup',
+        'share.card.grade': 'Grade',
+        'share.card.state': 'Kondisi',
+        'share.card.entry': 'Entry',
+        'share.card.exit': 'Exit',
+        'share.card.duration': 'Durasi',
+        'share.card.openPosition': 'Posisi Terbuka',
+        'share.card.thesis': 'Trade Thesis',
+        'share.card.review': 'Post-Trade Review',
+        'share.card.totalNetProfit': 'Total Profit Bersih',
+        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L'
     },
     en: {
         // Brand & Navigation
@@ -560,7 +588,21 @@ const DICTIONARY = {
         'common.cancel': 'Cancel',
         'common.close': 'Close',
         'common.savedTo': 'Saved to: {path}',
-        'common.saveCancelled': 'File save cancelled.'
+        'common.saveCancelled': 'File save cancelled.',
+
+        // Share Card Labels
+        'share.card.ref': 'Ref',
+        'share.card.setup': 'Setup',
+        'share.card.grade': 'Grade',
+        'share.card.state': 'State',
+        'share.card.entry': 'Entry',
+        'share.card.exit': 'Exit',
+        'share.card.duration': 'Duration',
+        'share.card.openPosition': 'Open Position',
+        'share.card.thesis': 'Trade Thesis',
+        'share.card.review': 'Post-Trade Review',
+        'share.card.totalNetProfit': 'Total Net Profit',
+        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L'
     }
 } as const
 

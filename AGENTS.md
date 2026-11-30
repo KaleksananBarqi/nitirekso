@@ -12,7 +12,7 @@ Dokumen ini mengarahkan alur kerja agen untuk proyek desktop trading journal **n
 
 - **Identitas brand:** selalu tulis **`nitirekso`** dengan huruf kecil. Makna nama: *Niti* (meneliti & mencatat secara saksama) dan *Rekso* (menjaga modal & merawat kedisiplinan).
 - **Kejujuran klaim & data:** periksa fakta teknis langsung terhadap [package.json](package.json), [CHANGELOG.md](CHANGELOG.md), dan [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json) sebelum menuliskan nomor versi, tipe installer, metrik, atau daftar fitur di UI publik.
-- **Kebijakan aset offline desktop (`src/`):** aplikasi desktop dilarang memuat font atau skrip CDN eksternal; font di `src/styles/globals.css` wajib memakai system stack. Pembatasan CDN eksternal ini tidak berlaku untuk halaman web publik di `docs/`.
+- **Kebijakan aset offline desktop (`src/`):** aplikasi desktop dilarang memuat font atau skrip CDN eksternal; font UI utama di `src/styles/globals.css` memakai system stack, dengan pengecualian font lokal `.woff2` ter-bundle di `src/assets/fonts/` untuk kartu Share PnL & Analytics (ADR-0006). Pembatasan CDN eksternal ini tidak berlaku untuk halaman web publik di `docs/`.
 
 ## Guardrail Teknis Tauri v2, UI, Tema & Bahasa (ADR-0005)
 
