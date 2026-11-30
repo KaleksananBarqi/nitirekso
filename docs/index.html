@@ -159,6 +159,14 @@
               "@type": "Answer",
               "text": "Seluruh paket rilis tersedia di halaman GitHub Releases resmi: installer Windows (NSIS Setup .exe dan .msi untuk Windows 10/11 64-bit), berkas DMG macOS untuk Apple Silicon (arm64) dan Intel (x64), format AppImage dan .deb untuk Linux, serta APK tertandatangani untuk Android 10+ (arm64-v8a) yang juga kompatibel dengan Obtainium."
             }
+          },
+          {
+            "@type": "Question",
+            "name": "Bagaimana cara memasang nitirekso di macOS jika muncul peringatan damaged atau tidak bisa dibuka?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Karena nitirekso belum didistribusikan lewat Mac App Store, macOS memberi atribut karantina pada berkas .dmg dan .app hasil unduhan. Setelah menyeret nitirekso ke folder Applications, buka Terminal (Command + Space, ketik Terminal) lalu jalankan xattr -cr /Applications/nitirekso.app atau xattr -d com.apple.quarantine /Applications/nitirekso.app. Anda juga dapat mengetik xattr -cr diikuti spasi (atau sudo xattr -rd com.apple.quarantine jika muncul galat izin), lalu drag and drop berkas .dmg atau .app ke jendela Terminal, tekan Enter, dan buka aplikasi seperti biasa."
+            }
           }
         ]
       },
@@ -1493,6 +1501,43 @@
       font-size: 0.9375rem;
       line-height: 1.6;
       color: var(--ink-muted);
+    }
+
+    .faq-answer p + p,
+    .faq-answer .faq-steps {
+      margin-top: 10px;
+    }
+
+    .faq-steps {
+      list-style: decimal;
+      padding-left: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .faq-cmd {
+      margin: 10px 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background-color: var(--bg-stage);
+      border: 1px solid var(--border-hairline);
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .faq-cmd code {
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-size: 0.85rem;
+      color: var(--ink-primary);
+      white-space: pre;
+    }
+
+    .faq-note {
+      margin-top: 10px;
+      font-size: 0.875rem;
     }
 
     /* ==========================================================================
@@ -2874,6 +2919,33 @@
               <p class="faq-answer">
                 Anda dapat mengunduh rilis resmi untuk Windows 10/11 64-bit dalam format NSIS Setup (<code>.exe</code>) dan <code>.msi</code>, paket <code>.dmg</code> macOS untuk chip Apple Silicon maupun Intel, <code>.AppImage</code> dan paket <code>.deb</code> untuk Linux, serta paket <code>.apk</code> (<code>arm64-v8a</code>) untuk Android 10+.
               </p>
+            </details>
+
+            <details class="faq-item" id="faq-macos">
+              <summary class="faq-summary">
+                <span>Bagaimana cara memasang nitirekso di macOS jika muncul peringatan &ldquo;damaged&rdquo; atau tidak bisa dibuka?</span>
+                <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </summary>
+              <div class="faq-answer">
+                <p>
+                  Karena <strong>nitirekso</strong> dirilis gratis di luar Mac App Store (belum melalui <em>notarization</em> Apple Developer), macOS otomatis memberi atribut karantina (<code>com.apple.quarantine</code>) pada berkas <code>.dmg</code> atau <code>.app</code> hasil unduhan. Hapus atribut tersebut lewat <strong>Terminal</strong>:
+                </p>
+                <p><strong>Cara cepat (setelah menyeret aplikasi ke folder Applications):</strong></p>
+                <pre class="faq-cmd"><code>xattr -cr /Applications/nitirekso.app</code></pre>
+                <p><strong>Atau cara Drag &amp; Drop (berlaku untuk berkas <code>.dmg</code> maupun <code>.app</code>):</strong></p>
+                <ol class="faq-steps">
+                  <li>Buka <strong>Terminal</strong> (tekan <code>Command + Space</code>, ketik <code>Terminal</code>, lalu tekan <code>Enter</code>).</li>
+                  <li>Ketik <code>xattr -cr </code> dengan <strong>spasi di akhir</strong>, tetapi <strong>jangan tekan Enter dulu</strong>. Jika muncul galat izin, gunakan <code>sudo xattr -rd com.apple.quarantine </code>.</li>
+                  <li>Seret (<em>drag &amp; drop</em>) berkas <code>.dmg</code> atau <code>nitirekso.app</code> dari folder <code>Applications</code> langsung ke jendela Terminal agar path terisi otomatis.</li>
+                  <li>Tekan <code>Enter</code> (masukkan password Mac bila diminta <code>sudo</code>; karakter password memang tidak tampil di layar).</li>
+                  <li>Klik dua kali berkas <code>.dmg</code> atau aplikasi <strong>nitirekso</strong> untuk membukanya seperti biasa.</li>
+                </ol>
+                <p class="faq-note">
+                  Alternatif spesifik karantina: <code>xattr -d com.apple.quarantine /Applications/nitirekso.app</code>. Perintah ini hanya membersihkan tanda karantina berkas tersebut dan tidak mematikan Gatekeeper macOS secara global.
+                </p>
+              </div>
             </details>
           </div>
         </div>

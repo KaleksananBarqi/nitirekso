@@ -248,7 +248,34 @@ Spreadsheet manual menuntut trader mengetik ulang harga entry, exit, komisi, dan
 Dalam trading kripto futures, profit bisa saja terjadi akibat melanggar rencana trading (*bad win* / faktor hoki), sementara kerugian wajar bisa terjadi meskipun SOP telah dipatuhi (*good loss*). nitirekso melatih Anda menilai kepatuhan terhadap proses eksekusi, bukan sekadar nominal dolar, demi menjaga psikologi trading yang tahan banting.
 
 ### 6. Di mana saya bisa mengunduh installer nitirekso?
-Anda dapat mengunduh paket resmi versi terbaru untuk **Windows** (`.exe`, `.msi`), **macOS** (`.dmg`), **Linux** (`.AppImage`, `.deb`), maupun **Android** (`.apk` `arm64-v8a`) langsung dari halaman [GitHub Releases](https://github.com/KaleksananBarqi/nitirekso/releases) atau mengunjungi [Landing Page Resmi](https://kaleksananbarqi.github.io/nitirekso/). Pengguna Android juga dapat melacak pembaruan otomatis menggunakan **Obtainium**.
+Anda dapat mengunduh paket resmi versi terbaru untuk **Windows** (`.exe`, `.msi`), **macOS** (`.dmg`), **Linux** (`.AppImage`, `.deb`), maupun **Android** (`.apk` `arm64-v8a`) langsung dari halaman [GitHub Releases](https://github.com/KaleksananBarqi/nitirekso/releases) atau mengunjungi [Landing Page Resmi](https://kaleksananbarqi.github.io/nitirekso/). Pengguna Android juga dapat melacak pembaruan otomatis menggunakan **Obtainium**. Untuk pengguna macOS yang menemui peringatan Gatekeeper, lihat panduan pada FAQ #7 di bawah.
+
+### 7. Bagaimana cara memasang nitirekso di macOS jika muncul peringatan *"is damaged and can't be opened"* atau *"cannot be verified"*?
+Karena **nitirekso** didistribusikan gratis secara *open-source* di luar Mac App Store (belum melalui *notarization* Apple Developer berbayar), macOS otomatis memberi atribut karantina (`com.apple.quarantine`) pada berkas `.dmg` atau `.app` hasil unduhan internet.
+
+**Cara paling efektif: hapus atribut karantina lewat Terminal**
+
+**Opsi A (Cepat — setelah `.app` diseret ke folder `Applications`):**
+1. Buka **Terminal** (tekan `Command + Space`, ketik `Terminal`, lalu tekan `Enter`).
+2. Jalankan perintah berikut:
+   ```bash
+   xattr -cr /Applications/nitirekso.app
+   ```
+   *(Alternatif spesifik karantina: `xattr -d com.apple.quarantine /Applications/nitirekso.app`)*
+3. Buka **nitirekso** seperti biasa dari folder `Applications`.
+
+**Opsi B (Drag & Drop — berlaku untuk berkas `.dmg` maupun `.app` di folder mana pun):**
+1. Buka **Terminal** (`Command + Space`, ketik `Terminal`, tekan `Enter`).
+2. Ketik perintah berikut dengan **spasi di akhir**, tetapi **jangan tekan Enter dulu**:
+   ```bash
+   xattr -cr 
+   ```
+   *(Jika muncul galat izin / permission error, gunakan `sudo xattr -rd com.apple.quarantine `)*
+3. Seret (*drag & drop*) berkas `.dmg` atau ikon `nitirekso.app` dari folder `Applications` langsung ke jendela Terminal agar path terisi otomatis.
+4. Tekan `Enter` (ketik password Mac jika diminta saat memakai `sudo`; karakter password memang tidak tampil di layar).
+5. Klik dua kali berkas `.dmg` atau aplikasi **nitirekso** untuk membukanya secara normal.
+
+> **Catatan keamanan:** Perintah `xattr` hanya menghapus atribut karantina pada berkas yang dipilih dan tidak mematikan fitur keamanan Gatekeeper macOS secara global.
 
 ---
 
