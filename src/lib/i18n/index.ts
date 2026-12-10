@@ -226,7 +226,41 @@ const DICTIONARY = {
         'share.card.thesis': 'Trade Thesis',
         'share.card.review': 'Post-Trade Review',
         'share.card.totalNetProfit': 'Total Profit Resik',
-        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L'
+        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L',
+
+        // Salin Jurnal Instan
+        'journal.copy.button': 'Salin Jurnal',
+        'journal.copy.title': 'Salin Jurnal nang Transaksi Liyane',
+        'journal.copy.subtitle': 'Salin isi jurnal, tags, checklist, screenshot, lan Planned Risk sekaligus.',
+        'journal.copy.sourceLabel': 'Sumber Jurnal',
+        'journal.copy.searchPlaceholder': 'Golek pair, arah, utawa setup...',
+        'journal.copy.samePairBadge': 'Pair Padha',
+        'journal.copy.hasJournalBadge': 'Wis Ana Jurnal',
+        'journal.copy.emptyTarget': 'Durung ana transaksi liyane sing cocok.',
+        'journal.copy.selectedCount': '{count} dipilih',
+        'journal.copy.overwriteNotice': '{count} transaksi tujuan wis duwe isi jurnal lan bakal ditimpa.',
+        'journal.copy.confirmOverwrite': 'Timpa & Salin Saiki',
+        'journal.copy.submit': 'Salin Saiki',
+        'journal.copy.copying': 'Nyalin...',
+        'journal.copy.success': 'Jurnal lan Planned Risk kasil disalin nang {count} transaksi.',
+        'journal.copy.error': 'Gagal nyalin jurnal transaksi.',
+
+        // Folder Default Ekspor Media
+        'exportFolder.title': 'Folder Default Ekspor Media',
+        'exportFolder.subtitle': 'Atur siji folder khusus kanggo nyimpen Share PnL, Share Analytics, GIF, lan MP4 langsung 1-klik.',
+        'exportFolder.activeLabel': 'Folder Aktif',
+        'exportFolder.notSetDesktop': 'Durung diatur (takon lokasi saben nyimpen)',
+        'exportFolder.notSetAndroid': 'Durung diatur (bakal njaluk izin folder pas pisanan nyimpen)',
+        'exportFolder.choose': 'Pilih Folder',
+        'exportFolder.change': 'Ganti Folder',
+        'exportFolder.reset': 'Reset',
+        'exportFolder.saveAs': 'Simpan nang Lokasi Liyane',
+        'exportFolder.askOnce': 'Takon lokasi nyimpen iki',
+        'exportFolder.savedSuccess': 'Folder default ekspor kasil disetel.',
+        'exportFolder.resetSuccess': 'Folder default ekspor wis direset.',
+        'exportFolder.unavailableTitle': 'Folder ekspor ora kasedhiya utawa izin dicabut',
+        'exportFolder.unavailableDesc': 'Pilih folder maneh supaya asil ekspor tetep rapi ing panggonan pilihanmu.',
+        'exportFolder.pickAgain': 'Pilih Folder Maneh'
     },
     id: {
         // Brand & Navigasi
@@ -414,7 +448,41 @@ const DICTIONARY = {
         'share.card.thesis': 'Trade Thesis',
         'share.card.review': 'Post-Trade Review',
         'share.card.totalNetProfit': 'Total Profit Bersih',
-        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L'
+        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L',
+
+        // Salin Jurnal Instan
+        'journal.copy.button': 'Salin Jurnal',
+        'journal.copy.title': 'Salin Jurnal ke Transaksi Lain',
+        'journal.copy.subtitle': 'Salin seluruh isi jurnal, tags, checklist, screenshot, dan Planned Risk sekaligus.',
+        'journal.copy.sourceLabel': 'Sumber Jurnal',
+        'journal.copy.searchPlaceholder': 'Cari pair, arah, atau setup...',
+        'journal.copy.samePairBadge': 'Pair Sama',
+        'journal.copy.hasJournalBadge': 'Sudah Ada Jurnal',
+        'journal.copy.emptyTarget': 'Belum ada transaksi lain yang cocok.',
+        'journal.copy.selectedCount': '{count} dipilih',
+        'journal.copy.overwriteNotice': '{count} transaksi tujuan sudah memiliki isi jurnal dan akan ditimpa.',
+        'journal.copy.confirmOverwrite': 'Timpa & Salin Sekarang',
+        'journal.copy.submit': 'Salin Sekarang',
+        'journal.copy.copying': 'Menyalin...',
+        'journal.copy.success': 'Jurnal dan Planned Risk berhasil disalin ke {count} transaksi.',
+        'journal.copy.error': 'Gagal menyalin jurnal transaksi.',
+
+        // Folder Default Ekspor Media
+        'exportFolder.title': 'Folder Default Ekspor Media',
+        'exportFolder.subtitle': 'Atur satu folder khusus untuk menyimpan Share PnL, Share Analytics, GIF, dan MP4 langsung 1-klik.',
+        'exportFolder.activeLabel': 'Folder Aktif',
+        'exportFolder.notSetDesktop': 'Belum diatur (tanya lokasi setiap menyimpan)',
+        'exportFolder.notSetAndroid': 'Belum diatur (meminta izin folder saat pertama menyimpan)',
+        'exportFolder.choose': 'Pilih Folder',
+        'exportFolder.change': 'Ubah Folder',
+        'exportFolder.reset': 'Reset',
+        'exportFolder.saveAs': 'Simpan ke Lokasi Lain',
+        'exportFolder.askOnce': 'Tanya lokasi simpan kali ini',
+        'exportFolder.savedSuccess': 'Folder default ekspor berhasil disimpan.',
+        'exportFolder.resetSuccess': 'Folder default ekspor telah direset.',
+        'exportFolder.unavailableTitle': 'Folder ekspor tidak tersedia atau izin dicabut',
+        'exportFolder.unavailableDesc': 'Pilih folder ulang agar hasil ekspor tetap tersimpan rapi di folder pilihanmu.',
+        'exportFolder.pickAgain': 'Pilih Folder Ulang'
     },
     en: {
         // Brand & Navigation
@@ -602,7 +670,41 @@ const DICTIONARY = {
         'share.card.thesis': 'Trade Thesis',
         'share.card.review': 'Post-Trade Review',
         'share.card.totalNetProfit': 'Total Net Profit',
-        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L'
+        'share.card.totalNetRealizedPnl': 'Total Net Realized P&L',
+
+        // Copy Journal Instant
+        'journal.copy.button': 'Copy Journal',
+        'journal.copy.title': 'Copy Journal to Other Trades',
+        'journal.copy.subtitle': 'Copy full journal notes, tags, checklist, screenshot, and Planned Risk in one click.',
+        'journal.copy.sourceLabel': 'Source Journal',
+        'journal.copy.searchPlaceholder': 'Search pair, side, or setup...',
+        'journal.copy.samePairBadge': 'Same Pair',
+        'journal.copy.hasJournalBadge': 'Has Journal',
+        'journal.copy.emptyTarget': 'No matching target trades found.',
+        'journal.copy.selectedCount': '{count} selected',
+        'journal.copy.overwriteNotice': '{count} selected target trade(s) already have journal content and will be overwritten.',
+        'journal.copy.confirmOverwrite': 'Overwrite & Copy Now',
+        'journal.copy.submit': 'Copy Now',
+        'journal.copy.copying': 'Copying...',
+        'journal.copy.success': 'Journal and Planned Risk copied to {count} trade(s).',
+        'journal.copy.error': 'Failed to copy trade journal.',
+
+        // Default Media Export Folder
+        'exportFolder.title': 'Default Media Export Folder',
+        'exportFolder.subtitle': 'Set a dedicated folder to save Share PnL, Share Analytics, GIF, and MP4 in one click.',
+        'exportFolder.activeLabel': 'Active Folder',
+        'exportFolder.notSetDesktop': 'Not set (ask location on every save)',
+        'exportFolder.notSetAndroid': 'Not set (requests folder permission on first save)',
+        'exportFolder.choose': 'Choose Folder',
+        'exportFolder.change': 'Change Folder',
+        'exportFolder.reset': 'Reset',
+        'exportFolder.saveAs': 'Save to Another Location',
+        'exportFolder.askOnce': 'Ask location this time',
+        'exportFolder.savedSuccess': 'Default export folder saved.',
+        'exportFolder.resetSuccess': 'Default export folder reset.',
+        'exportFolder.unavailableTitle': 'Export folder unavailable or permission revoked',
+        'exportFolder.unavailableDesc': 'Please pick a folder again so exports stay organized in your chosen location.',
+        'exportFolder.pickAgain': 'Pick Folder Again'
     }
 } as const
 

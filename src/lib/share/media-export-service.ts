@@ -21,6 +21,7 @@ import {
 import { captureAndExportGif } from '../gif-export'
 import { SharePnlErrorCode, logSharePnlError } from '../shareErrorCodes'
 import { isAndroidApp } from '../platform'
+import type { MediaSaveMode } from '@shared/ipc-contract'
 import type {
     CardRenderSpec,
     MediaExportOptions,
@@ -212,19 +213,40 @@ function inferMediaMime(filename: string, fallbackType?: string): string {
 }
 
 /**
- * Menyimpan berkas media menggunakan dialog native sistem (Tauri Desktop),
- * MediaStore Android (Pictures/Movies), atau fallback ke browser download.
+ * Error khusus ketika folder default ekspor terhapus atau izin SAF Android dicabut sistem.
  */
-export async function saveMediaFile(filename: string, blob: Blob): Promise<string | null> {
+export class ExportFolderUnavailableError extends Error {
+    public readonly code = 'EXPORT_FOLDER_UNAVAILABLE' as const
+
+    constructor(message: string) {
+        super(message)
+        this.name = 'ExportFolderUnavailableError'
+    }
+}
+
+/**
+ * Menyimpan berkas media menggunakan folder default / dialog native sistem (Tauri Desktop),
+ * folder pilihan SAF Android, atau fallback ke browser download.
+ */
+export async function saveMediaFile(
+    filename: string,
+    blob: Blob,
+    saveMode: MediaSaveMode = 'default'
+): Promise<string | null> {
     const isMp4 = filename.toLowerCase().endsWith('.mp4')
     const mime = inferMediaMime(filename, blob.type)
 
-    // 1. Prioritas utama lintas platform (Desktop Tauri native dialog & Android MediaStore):
+    // 1. Prioritas utama lintas platform (Desktop folder default/dialog & Android SAF):
     //    `save_media_export` mendukung PNG, GIF, MP4, WebM, dan JPEG secara seragam.
     if (typeof window !== 'undefined' && window.api?.saveMediaExport) {
         try {
             const arrayBuffer = await blob.arrayBuffer()
-            const saveRes = await window.api.saveMediaExport(filename, mime, new Uint8Array(arrayBuffer))
+            const saveRes = await window.api.saveMediaExport(
+                filename,
+                mime,
+                new Uint8Array(arrayBuffer),
+                saveMode
+            )
             if (saveRes?.ok && saveRes.data) {
                 return saveRes.data
             }
@@ -233,14 +255,21 @@ export async function saveMediaFile(filename: string, blob: Blob): Promise<strin
                 return null
             }
             if (saveRes && !saveRes.ok) {
+                const errMsg = saveRes.error || 'Unknown error'
                 logSharePnlError(
                     SharePnlErrorCode.FILE_SAVE_FAILED,
-                    `Penyimpanan media native gagal: ${saveRes.error || 'Unknown error'}`,
+                    `Penyimpanan media native gagal: ${errMsg}`,
                     saveRes,
                     'WARN'
                 )
+                if (errMsg.includes('EXPORT_FOLDER_UNAVAILABLE')) {
+                    throw new ExportFolderUnavailableError(errMsg)
+                }
             }
         } catch (saveErr) {
+            if (saveErr instanceof ExportFolderUnavailableError) {
+                throw saveErr
+            }
             logSharePnlError(
                 SharePnlErrorCode.FILE_SAVE_FAILED,
                 'Gagal menyimpan berkas media melalui IPC native',
@@ -434,7 +463,7 @@ export async function exportCardMedia(options: MediaExportOptions): Promise<Medi
             const blob = await canvasToBlob(finalCanvas, 'image/png')
             options.onProgress?.(80)
 
-            const savedFilePath = await saveMediaFile(filename, blob)
+            const savedFilePath = await saveMediaFile(filename, blob, options.saveMode)
             options.onProgress?.(100)
 
             return {
@@ -461,7 +490,7 @@ export async function exportCardMedia(options: MediaExportOptions): Promise<Medi
                 onProgress: options.onProgress
             })
 
-            const savedFilePath = await saveMediaFile(filename, blob)
+            const savedFilePath = await saveMediaFile(filename, blob, options.saveMode)
             options.onProgress?.(100)
 
             return {
@@ -550,8 +579,8 @@ export async function exportCardMedia(options: MediaExportOptions): Promise<Medi
             finalFilename = finalFilename.slice(0, -4) + '.webm'
         }
 
-        // 3.3 Simpan berkas melalui native dialog atau MediaStore
-        const savedFilePath = await saveMediaFile(finalFilename, finalBlob)
+        // 3.3 Simpan berkas melalui folder default, dialog native, atau SAF Android
+        const savedFilePath = await saveMediaFile(finalFilename, finalBlob, options.saveMode)
         options.onProgress?.(100)
 
         return {

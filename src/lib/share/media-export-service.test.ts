@@ -12,6 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
+    ExportFolderUnavailableError,
     exportCardMedia,
     resolveFilename,
     saveMediaFile,
@@ -215,7 +216,7 @@ describe('MediaExportService - saveMediaFile & Unduhan', () => {
         const savedPath = await saveMediaFile('card.png', blob)
 
         expect(mockSaveExport).toHaveBeenCalledTimes(1)
-        expect(mockSaveExport).toHaveBeenCalledWith('card.png', 'image/png', expect.any(Uint8Array))
+        expect(mockSaveExport).toHaveBeenCalledWith('card.png', 'image/png', expect.any(Uint8Array), 'default')
         expect(savedPath).toBe('/saved/card.png')
 
         // Jika saveMediaExport tidak tersedia, fallback ke unduhan browser
@@ -562,6 +563,47 @@ describe('MediaExportService - exportCardMedia', () => {
                 format: 'gif'
             })
             expect(fn.endsWith('.gif')).toBe(true)
+        })
+
+        it('melempar ExportFolderUnavailableError saat folder default hilang atau izin SAF dicabut', async () => {
+            const origWindow = globalThis.window
+            const mockSaveMediaExport = vi.fn().mockResolvedValue({
+                ok: false,
+                error: 'EXPORT_FOLDER_UNAVAILABLE: Izin akses folder Android dicabut.'
+            })
+            ;(globalThis as unknown as { window: unknown }).window = {
+                api: {
+                    saveMediaExport: mockSaveMediaExport
+                }
+            }
+
+            try {
+                const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })
+                await expect(saveMediaFile('card.png', blob, 'default')).rejects.toThrow(
+                    ExportFolderUnavailableError
+                )
+                expect(mockSaveMediaExport).toHaveBeenCalledWith(
+                    'card.png',
+                    'image/png',
+                    expect.any(Uint8Array),
+                    'default'
+                )
+
+                mockSaveMediaExport.mockResolvedValueOnce({
+                    ok: true,
+                    data: '/custom/chosen/card.png'
+                })
+                const savedAs = await saveMediaFile('card.png', blob, 'save_as')
+                expect(savedAs).toBe('/custom/chosen/card.png')
+                expect(mockSaveMediaExport).toHaveBeenLastCalledWith(
+                    'card.png',
+                    'image/png',
+                    expect.any(Uint8Array),
+                    'save_as'
+                )
+            } finally {
+                ;(globalThis as unknown as { window: unknown }).window = origWindow
+            }
         })
     })
 })

@@ -137,6 +137,14 @@ class SaveMediaStoreArgs {
 }
 
 @InvokeArg
+class SaveToSafTreeArgs {
+  lateinit var treeUri: String
+  lateinit var sourcePath: String
+  lateinit var fileName: String
+  lateinit var mimeType: String
+}
+
+@InvokeArg
 class ShareFileArgs {
   lateinit var sourcePath: String
   lateinit var mimeType: String
@@ -786,6 +794,78 @@ class NitireksoAndroidPlugin(private val activity: Activity) : Plugin(activity) 
         invoke.resolve(ret)
       } catch (e: Exception) {
         invoke.reject(e.message ?: "saveToMediaStore gagal", e)
+      }
+    }
+  }
+
+  private fun resolveUniqueSafFileName(dir: DocumentFile, rawName: String): String {
+    val cleanName = rawName.trim().ifEmpty { "nitirekso-export.png" }
+    if (dir.findFile(cleanName) == null) {
+      return cleanName
+    }
+    val dotIdx = cleanName.lastIndexOf('.')
+    val (stem, ext) = if (dotIdx > 0 && dotIdx < cleanName.length - 1) {
+      Pair(cleanName.substring(0, dotIdx), cleanName.substring(dotIdx))
+    } else {
+      Pair(cleanName, "")
+    }
+    var counter = 1
+    while (counter <= 9999) {
+      val candidate = "$stem ($counter)$ext"
+      if (dir.findFile(candidate) == null) {
+        return candidate
+      }
+      counter++
+    }
+    return "${stem}-${System.currentTimeMillis()}${ext}"
+  }
+
+  @Command
+  fun saveToSafTree(invoke: Invoke) {
+    val args = invoke.parseArgs(SaveToSafTreeArgs::class.java)
+    ioExecutor.execute {
+      try {
+        val srcFile = File(args.sourcePath)
+        if (!srcFile.exists()) {
+          invoke.reject("Berkas sumber tidak ditemukan.")
+          return@execute
+        }
+
+        val parsedUri = Uri.parse(args.treeUri)
+        val resolver = activity.contentResolver
+        val hasPersistedWrite = resolver.persistedUriPermissions.any { perm ->
+          perm.uri == parsedUri && perm.isWritePermission
+        }
+        val dir = DocumentFile.fromTreeUri(activity, parsedUri)
+        if (!hasPersistedWrite || dir == null || !dir.exists() || !dir.canWrite()) {
+          invoke.reject("SAF_PERMISSION_REVOKED: Izin akses folder tidak tersedia atau telah dicabut.")
+          return@execute
+        }
+
+        val uniqueName = resolveUniqueSafFileName(dir, args.fileName)
+        val created = dir.createFile(args.mimeType, uniqueName)
+          ?: throw IllegalStateException("SAF_PERMISSION_REVOKED: Gagal membuat berkas di folder tujuan SAF.")
+
+        try {
+          resolver.openOutputStream(created.uri)?.use { out ->
+            srcFile.inputStream().use { inp -> inp.copyTo(out) }
+            out.flush()
+          } ?: throw IllegalStateException("Gagal membuka stream tulis SAF.")
+        } catch (e: Exception) {
+          try { created.delete() } catch (_: Exception) {}
+          throw e
+        }
+
+        val finalName = created.name ?: uniqueName
+        val folderLabel = dir.name ?: "Folder"
+        val ret = JSObject()
+        ret.put("savedLocation", "$folderLabel/$finalName")
+        ret.put("fileName", finalName)
+        invoke.resolve(ret)
+      } catch (e: SecurityException) {
+        invoke.reject("SAF_PERMISSION_REVOKED: Izin folder dicabut sistem (${e.message})", e)
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: "saveToSafTree gagal", e)
       }
     }
   }

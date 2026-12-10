@@ -360,7 +360,7 @@ describe('InMemoryMockAdapter', () => {
             const version = await mock.system.getAppVersion()
             expect(version.ok).toBe(true)
             if (version.ok) {
-                expect(version.data).toBe('1.13.0-mock')
+                expect(version.data).toBe('1.14.0-mock')
             }
 
             await mock.system.logInfo('Pesan info pengujian')
@@ -590,5 +590,55 @@ describe('Backwards Compatibility Bridge (createTauriApi)', () => {
         const remuxRes = await api.remuxVideoMp4!(dummyData)
         expect(remuxRes.ok).toBe(true)
         expect(remuxRes.data).toEqual(dummyData)
+
+        // 6. Operasi salin jurnal antar trade (termasuk Planned Risk & hapus rMultiple saat sumber kosong)
+        const targetRes = await api.createTrade({
+            trade: {
+                exchange: 'binance',
+                symbol: 'SOLUSDT',
+                direction: 'long',
+                entryPrice: 152,
+                exitPrice: 160,
+                entryTime: 1100,
+                exitTime: 2100,
+                size: 5,
+                leverage: 3,
+                marginMode: 'isolated',
+                realizedPnl: 40,
+                feeOpen: 0.2,
+                feeClose: 0.2,
+                fundingFee: 0,
+            },
+            plannedRisk: {
+                plannedStop: 145,
+                plannedTarget: 170,
+                riskAmount: 20,
+                plannedRr: 2.5,
+            },
+        })
+        expect(targetRes.ok).toBe(true)
+        const copyRes = await api.copyTradeJournal(1, [targetRes.data!])
+        expect(copyRes.ok).toBe(true)
+        expect(copyRes.data).toBe(1)
+        const updatedTarget = await api.getTrade(targetRes.data!)
+        expect(updatedTarget?.plannedRisk).toBeNull()
+        expect(updatedTarget?.rMultiple).toBeNull()
+
+        // 7. Operasi kelola folder default ekspor media & save_as vs default
+        const initialFolder = await api.getMediaExportFolder!()
+        expect(initialFolder.path).toBeNull()
+        const pickedFolder = await api.selectMediaExportFolder!()
+        expect(pickedFolder.ok).toBe(true)
+        expect(pickedFolder.data?.path).toBe('/mock/exports/nitirekso')
+
+        const defaultSave = await api.saveMediaExport!('pnl.png', 'image/png', dummyData, 'default')
+        expect(defaultSave.data).toBe('/mock/exports/nitirekso/pnl.png')
+        const saveAs = await api.saveMediaExport!('pnl.png', 'image/png', dummyData, 'save_as')
+        expect(saveAs.data).toBe('/mock/exports/pnl.png')
+
+        const resetRes = await api.resetMediaExportFolder!()
+        expect(resetRes.ok).toBe(true)
+        const afterReset = await api.getMediaExportFolder!()
+        expect(afterReset.path).toBeNull()
     })
 })

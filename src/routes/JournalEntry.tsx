@@ -3,6 +3,8 @@ import type { ExecutionGrade, TradeDetail } from '@shared/domain'
 import { PageHeader } from '../components/AppShell'
 import { Badge, Button, EmptyState } from '../components/ui'
 import { SharePnlModal } from '../components/SharePnlModal'
+import { CopyJournalModal } from '../components/CopyJournalModal'
+import { useI18n } from '../lib/i18n'
 import { formatDateTime, formatPnl, formatR, pnlColorClass, rColorClass } from '../lib/format'
 import { cn } from '../lib/utils'
 
@@ -23,11 +25,15 @@ type Filter = 'all' | 'needs-review' | 'graded'
 interface JournalEntryProps {
     trades: TradeDetail[]
     onOpen: (detail: TradeDetail) => void
+    onDataChanged?: () => void | Promise<void>
 }
 
-export function JournalEntry({ trades, onOpen }: JournalEntryProps): React.JSX.Element {
+export function JournalEntry({ trades, onOpen, onDataChanged }: JournalEntryProps): React.JSX.Element {
+    const { t } = useI18n()
     const [filter, setFilter] = useState<Filter>('all')
     const [sharePnlDetail, setSharePnlDetail] = useState<TradeDetail | null>(null)
+    const [copyJournalSource, setCopyJournalSource] = useState<TradeDetail | null>(null)
+    const [copyBanner, setCopyBanner] = useState<string | null>(null)
 
     const filtered = useMemo(() => {
         const sorted = [...trades].sort((a, b) => b.trade.exitTime - a.trade.exitTime)
@@ -162,7 +168,17 @@ export function JournalEntry({ trades, onOpen }: JournalEntryProps): React.JSX.E
                                                 </span>
                                                 <GradeDisplay grade={detail.journal?.executionGrade ?? null} />
                                             </div>
-                                            <div className="flex items-center gap-1.5 mt-1">
+                                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                {trades.length > 1 && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="min-h-11 sm:min-h-8 px-3 sm:px-2 text-[11px]"
+                                                        onClick={() => setCopyJournalSource(detail)}
+                                                    >
+                                                        {t('journal.copy.button')}
+                                                    </Button>
+                                                )}
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
@@ -183,6 +199,26 @@ export function JournalEntry({ trades, onOpen }: JournalEntryProps): React.JSX.E
                     </div>
                 )}
             </div>
+
+            {copyBanner && (
+                <div className="fixed bottom-4 right-4 z-40 rounded-xl border border-profit/40 bg-card px-4 py-2.5 text-xs font-medium text-profit shadow-lg">
+                    {copyBanner}
+                </div>
+            )}
+
+            {copyJournalSource && (
+                <CopyJournalModal
+                    isOpen={Boolean(copyJournalSource)}
+                    source={copyJournalSource}
+                    trades={trades}
+                    onClose={() => setCopyJournalSource(null)}
+                    onCopied={async (count) => {
+                        await onDataChanged?.()
+                        setCopyBanner(t('journal.copy.success', { count }))
+                        setTimeout(() => setCopyBanner(null), 3500)
+                    }}
+                />
+            )}
 
             {/* Modal Pamer PnL Per Trade */}
             {sharePnlDetail && (

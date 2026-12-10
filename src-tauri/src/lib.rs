@@ -100,6 +100,7 @@ pub fn run() {
             get_trade,
             create_trade,
             update_trade,
+            copy_trade_journal,
             delete_trade,
             get_trade_meta,
             get_settings,
@@ -147,6 +148,9 @@ pub fn run() {
             remux_video_mp4,
             save_video_file,
             save_media_export,
+            get_media_export_folder,
+            select_media_export_folder,
+            reset_media_export_folder,
             share_media_export,
             copy_media_image
         ])

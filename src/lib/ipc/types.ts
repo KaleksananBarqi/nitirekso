@@ -28,6 +28,8 @@ import type {
     LinuxInstallResult,
     LogEntry,
     MediaAssetInfo,
+    MediaExportFolderInfo,
+    MediaSaveMode,
     MediaUploadPayload,
     ReleaseMetadataResult,
     ScreenshotUploadPayload,
@@ -66,6 +68,8 @@ export type {
     LinuxInstallResult,
     LogEntry,
     MediaAssetInfo,
+    MediaExportFolderInfo,
+    MediaSaveMode,
     MediaUploadPayload,
     ReleaseMetadataResult,
     ScreenshotUploadPayload,
@@ -168,6 +172,8 @@ export interface TradesClient {
     create(payload: TradeSavePayload): Promise<AppResult<number>>
     /** Memperbarui trade yang sudah ada. */
     update(id: number, payload: TradeSavePayload): Promise<AppResult<void>>
+    /** Menyalin seluruh isi jurnal dan planned risk dari trade sumber ke satu atau lebih trade tujuan. */
+    copyJournal(sourceTradeId: number, targetTradeIds: number[]): Promise<AppResult<number>>
     /** Menghapus trade berdasarkan ID. */
     delete(id: number): Promise<AppResult<void>>
     /** Mengambil ringkasan metadata trade (simbol, tag setup, checklist template). */
@@ -226,8 +232,19 @@ export interface MediaClient {
     remuxVideoMp4(data: Uint8Array, audioData?: Uint8Array): Promise<AppResult<Uint8Array>>
     /** Menampilkan dialog penyimpanan berkas native untuk menyimpan file video ke disk pengguna. */
     saveVideoFile(defaultName: string, data: Uint8Array): Promise<AppResult<string | null>>
-    /** Menyimpan media ekspor (PNG, GIF, MP4) ke Galeri Android atau dialog native Desktop. */
-    saveMediaExport(fileName: string, mimeType: string, data: Uint8Array): Promise<AppResult<string | null>>
+    /** Menyimpan media ekspor (PNG, GIF, MP4) ke folder default / dialog native Desktop atau SAF Android. */
+    saveMediaExport(
+        fileName: string,
+        mimeType: string,
+        data: Uint8Array,
+        mode?: MediaSaveMode
+    ): Promise<AppResult<string | null>>
+    /** Membaca konfigurasi folder default ekspor media pada perangkat lokal. */
+    getExportFolder(): Promise<AppResult<MediaExportFolderInfo>>
+    /** Memilih folder default ekspor media (Desktop dialog / Android SAF). */
+    selectExportFolder(): Promise<AppResult<MediaExportFolderInfo | null>>
+    /** Menghapus pengaturan folder default ekspor media pada perangkat lokal. */
+    resetExportFolder(): Promise<AppResult<void>>
     /** Membagikan berkas media lewat Android Share Sheet atau fallback penyimpanan lokal. */
     shareMediaExport(fileName: string, mimeType: string, title: string, data: Uint8Array): Promise<AppResult<void>>
     /** Menyalin gambar PNG/JPEG ke clipboard sistem Android lewat FileProvider URI. */

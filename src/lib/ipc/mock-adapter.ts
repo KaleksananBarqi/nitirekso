@@ -29,6 +29,8 @@ import type {
     LinuxInstallResult,
     LogEntry,
     MediaAssetInfo,
+    MediaExportFolderInfo,
+    MediaSaveMode,
     MediaUploadPayload,
     ReleaseMetadataResult,
     ScreenshotUploadPayload,
@@ -108,6 +110,11 @@ export class InMemoryMockAdapter implements IpcClient {
     private logsState: LogEntry[] = []
     private screenshotsState: Map<string, Uint8Array> = new Map()
     private savedVideosState: Map<string, Uint8Array> = new Map()
+    private mediaExportFolderState: MediaExportFolderInfo = {
+        path: null,
+        displayName: null,
+        isSaf: false,
+    }
     private syncProgressListeners: Set<(progress: SyncProgressPayload) => void> = new Set()
     private nextTradeId = 1
 
@@ -181,6 +188,11 @@ export class InMemoryMockAdapter implements IpcClient {
         this.logsState = []
         this.screenshotsState.clear()
         this.savedVideosState.clear()
+        this.mediaExportFolderState = {
+            path: null,
+            displayName: null,
+            isSaf: false,
+        }
         this.syncProgressListeners.clear()
         this.nextTradeId = 1
     }
@@ -424,6 +436,64 @@ export class InMemoryMockAdapter implements IpcClient {
             return ok(undefined)
         },
 
+        copyJournal: async (
+            sourceTradeId: number,
+            targetTradeIds: number[]
+        ): Promise<AppResult<number>> => {
+            const source = this.tradesState.find((t) => t.trade.id === sourceTradeId)
+            if (!source) {
+                return err(
+                    createAppError(
+                        'TRADE_NOT_FOUND',
+                        `Transaksi sumber dengan ID ${sourceTradeId} tidak ditemukan`
+                    )
+                )
+            }
+
+            const now = Date.now()
+            let copied = 0
+            const uniqueTargets = Array.from(
+                new Set(targetTradeIds.filter((id) => id !== sourceTradeId))
+            )
+
+            for (const targetId of uniqueTargets) {
+                const idx = this.tradesState.findIndex((t) => t.trade.id === targetId)
+                if (idx === -1) continue
+                const target = this.tradesState[idx]
+                if (!target) continue
+                this.tradesState[idx] = {
+                    ...target,
+                    trade: {
+                        ...target.trade,
+                        updatedAt: now,
+                    },
+                    journal: source.journal
+                        ? {
+                              ...source.journal,
+                              tradeId: targetId,
+                              updatedAt: now,
+                          }
+                        : null,
+                    plannedRisk: source.plannedRisk
+                        ? {
+                              ...source.plannedRisk,
+                              tradeId: targetId,
+                          }
+                        : null,
+                    checklist: source.checklist.map((c, i) => ({
+                        ...c,
+                        id: targetId * 1000 + i + 1,
+                        tradeId: targetId,
+                    })),
+                    tags: source.tags.map((tag) => ({ ...tag })),
+                    rMultiple: source.plannedRisk ? (source.plannedRisk.plannedRr ?? null) : null,
+                }
+                copied++
+            }
+
+            return ok(copied)
+        },
+
         delete: async (id: number): Promise<AppResult<void>> => {
             const idx = this.tradesState.findIndex((t) => t.trade.id === id)
             if (idx === -1) {
@@ -640,10 +710,37 @@ export class InMemoryMockAdapter implements IpcClient {
         saveMediaExport: async (
             fileName: string,
             _mimeType: string,
-            data: Uint8Array
+            data: Uint8Array,
+            mode: MediaSaveMode = 'default'
         ): Promise<AppResult<string | null>> => {
             this.savedVideosState.set(fileName, data)
-            return ok(`/mock/exports/${fileName}`)
+            const baseDir =
+                mode === 'default' && this.mediaExportFolderState.path
+                    ? this.mediaExportFolderState.path
+                    : '/mock/exports'
+            return ok(`${baseDir}/${fileName}`)
+        },
+
+        getExportFolder: async (): Promise<AppResult<MediaExportFolderInfo>> => {
+            return ok({ ...this.mediaExportFolderState })
+        },
+
+        selectExportFolder: async (): Promise<AppResult<MediaExportFolderInfo | null>> => {
+            this.mediaExportFolderState = {
+                path: '/mock/exports/nitirekso',
+                displayName: 'nitirekso',
+                isSaf: false,
+            }
+            return ok({ ...this.mediaExportFolderState })
+        },
+
+        resetExportFolder: async (): Promise<AppResult<void>> => {
+            this.mediaExportFolderState = {
+                path: null,
+                displayName: null,
+                isSaf: false,
+            }
+            return ok(undefined)
         },
 
         shareMediaExport: async (
@@ -838,14 +935,14 @@ export class InMemoryMockAdapter implements IpcClient {
         },
 
         getAppVersion: async (): Promise<AppResult<string>> => {
-            return ok('1.13.0-mock')
+            return ok('1.14.0-mock')
         },
 
         checkForUpdates: async (): Promise<AppResult<AppUpdateInfo>> => {
             return ok({
                 hasUpdate: false,
-                currentVersion: '1.13.0-mock',
-                latestVersion: '1.13.0-mock',
+                currentVersion: '1.14.0-mock',
+                latestVersion: '1.14.0-mock',
                 releaseUrl: 'https://github.com/KaleksananBarqi/nitirekso/releases',
             })
         },
@@ -868,7 +965,7 @@ export class InMemoryMockAdapter implements IpcClient {
                 notModified: false,
                 etag: null,
                 source: 'mock',
-                latestVersion: '1.13.0',
+                latestVersion: '1.14.0',
                 releaseUrl: 'https://github.com/KaleksananBarqi/nitirekso/releases',
                 releaseNotes: null,
                 publishedAt: null,

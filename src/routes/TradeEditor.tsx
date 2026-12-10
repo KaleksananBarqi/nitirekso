@@ -15,6 +15,8 @@ import {
 } from '@shared/domain'
 import type { TradeSavePayload, TradeMeta } from '@shared/ipc-contract'
 import { Button, Card, CardHeader, ErrorNote, Field, NumberInput, Select, TextArea, TextInput } from '../components/ui'
+import { CopyJournalModal } from '../components/CopyJournalModal'
+import { useI18n } from '../lib/i18n'
 import { fromDateTimeLocalInput, formatR, toDateTimeLocalInput } from '../lib/format'
 import { cn } from '../lib/utils'
 
@@ -152,23 +154,30 @@ function toFormState(detail: TradeDetail): FormState {
 interface TradeEditorProps {
     /** Trade yang diedit. `null` = mode buat baru. */
     detail: TradeDetail | null
+    trades?: TradeDetail[]
     meta: TradeMeta | null
     onSaved: () => Promise<void> | void
+    onDataChanged?: () => Promise<void> | void
     onCancel: () => void
 }
 
 export function TradeEditor({
     detail,
+    trades = [],
     meta,
     onSaved,
+    onDataChanged,
     onCancel
 }: TradeEditorProps): React.JSX.Element {
+    const { t } = useI18n()
     const checklistTemplate = meta?.checklistTemplate ?? []
     const [form, setForm] = useState<FormState>(() =>
         detail ? toFormState(detail) : emptyForm(Date.now(), checklistTemplate)
     )
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [copySource, setCopySource] = useState<TradeDetail | null>(null)
+    const [copyBanner, setCopyBanner] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
     // Muat ulang form saat trade yang diedit berubah, ditambah defensive fetch detail penuh.
@@ -311,20 +320,18 @@ export function TradeEditor({
         }))
     }
 
-    async function handleSubmit(): Promise<void> {
+    function buildTradePayload(): TradeSavePayload | null {
         if (validation) {
             setError(validation)
-            return
+            return null
         }
 
         const entryTime = fromDateTimeLocalInput(form.entryTime)
         const exitTime = fromDateTimeLocalInput(form.exitTime)
-        if (entryTime === null || exitTime === null) return
+        if (entryTime === null || exitTime === null) return null
 
-        // Parse tag input menjadi array nama ternormalisasi.
         const tags = parseTags(form.tagsInput)
-
-        const payload: TradeSavePayload = {
+        return {
             trade: {
                 exchange: form.exchange,
                 externalId: detail?.trade.externalId ?? null,
@@ -359,6 +366,33 @@ export function TradeEditor({
                 plannedRr: plannedRrPreview
             }
         }
+    }
+
+    async function handleOpenCopyModal(): Promise<void> {
+        if (!detail) return
+        const payload = buildTradePayload()
+        if (!payload) return
+
+        setSaving(true)
+        setError(null)
+        try {
+            const result = await window.api.updateTrade(detail.trade.id, payload)
+            if (!result.ok) {
+                setError(result.error ?? 'Gagal menyimpan perubahan sebelum menyalin jurnal.')
+                return
+            }
+            const fresh = await window.api.getTrade(detail.trade.id)
+            setCopySource(fresh ?? detail)
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    async function handleSubmit(): Promise<void> {
+        const payload = buildTradePayload()
+        if (!payload) return
 
         setSaving(true)
         setError(null)
@@ -393,7 +427,17 @@ export function TradeEditor({
                             : 'Input manual untuk data historis atau trade di luar exchange.'}
                     </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {detail && trades.length > 1 && (
+                        <Button
+                            variant="outline"
+                            className="min-h-11 sm:min-h-9"
+                            onClick={() => void handleOpenCopyModal()}
+                            disabled={saving}
+                        >
+                            {t('journal.copy.button')}
+                        </Button>
+                    )}
                     <Button variant="ghost" className="min-h-11 sm:min-h-9" onClick={onCancel} disabled={saving}>
                         Batal
                     </Button>
@@ -828,6 +872,26 @@ export function TradeEditor({
                     </Card>
                 </div>
             </div>
+
+            {copyBanner && (
+                <div className="fixed bottom-4 right-4 z-40 rounded-xl border border-profit/40 bg-card px-4 py-2.5 text-xs font-medium text-profit shadow-lg">
+                    {copyBanner}
+                </div>
+            )}
+
+            {copySource && (
+                <CopyJournalModal
+                    isOpen={Boolean(copySource)}
+                    source={copySource}
+                    trades={trades}
+                    onClose={() => setCopySource(null)}
+                    onCopied={async (count) => {
+                        await onDataChanged?.()
+                        setCopyBanner(t('journal.copy.success', { count }))
+                        setTimeout(() => setCopyBanner(null), 3500)
+                    }}
+                />
+            )}
         </div>
     )
 }

@@ -27,6 +27,7 @@ import {
 } from '../lib/shareSettings'
 import {
     CardCanvasEngine,
+    ExportFolderUnavailableError,
     buildPortfolioSummaryCardSpec,
     exportCardMedia,
     copyImageBlobToClipboard,
@@ -34,6 +35,7 @@ import {
 } from '../lib/share'
 import { isAndroidApp } from '../lib/platform'
 import { AnalyticsCard } from './share/AnalyticsCard'
+import { ExportFolderBar, useMediaExportFolder } from './ExportFolderPanel'
 
 // ---------------------------------------------------------------------------
 // Tipe Props & Opsi Rasio Kartu
@@ -434,19 +436,34 @@ function ShareAnalyticsModalContent({
         }
     }
 
-    const handleDownload = async (): Promise<void> => {
+    const exportFolderState = useMediaExportFolder()
+    const [lastSavedLocation, setLastSavedLocation] = useState<string | null>(null)
+    const [folderError, setFolderError] = useState<string | null>(null)
+
+    const handleDownload = async (saveMode: 'default' | 'save_as' = 'default'): Promise<void> => {
         setDownloading(true)
+        setFolderError(null)
+        setLastSavedLocation(null)
         try {
             const spec = buildCurrentSpec()
             const filename = `Analytics-${periodLabel.replace(/\s+/g, '-')}-${Date.now()}.png`
-            await exportCardMedia({
+            const res = await exportCardMedia({
                 spec,
                 format: 'png',
                 filename,
+                saveMode,
                 wallpaperMediaElement: isCustomBgActive ? customBgImgRef.current : null
             })
+            if (res.savedFilePath) {
+                setLastSavedLocation(res.savedFilePath)
+                void exportFolderState.refresh()
+            }
         } catch (err) {
-            console.error('Gagal mengekspor kartu analitik:', err)
+            if (err instanceof ExportFolderUnavailableError) {
+                setFolderError(err.message)
+            } else {
+                console.error('Gagal mengekspor kartu analitik:', err)
+            }
         } finally {
             setDownloading(false)
         }
@@ -842,6 +859,16 @@ function ShareAnalyticsModalContent({
                         Trader: <span className="font-semibold text-foreground">{traderHandle}</span>
                     </div>
                 </div>
+
+                {/* ── FOLDER DEFAULT EKSPOR ── */}
+                <ExportFolderBar
+                    folderState={exportFolderState}
+                    onSaveAs={() => void handleDownload('save_as')}
+                    saveAsDisabled={downloading}
+                    savedLocation={lastSavedLocation}
+                    folderUnavailableError={folderError}
+                    onClearError={() => setFolderError(null)}
+                />
 
                 {/* ── ACTION BUTTONS ── */}
                 <div className="flex items-center justify-between gap-3 px-2 py-2 border-t border-border/40">

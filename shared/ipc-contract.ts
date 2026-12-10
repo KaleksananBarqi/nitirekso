@@ -423,6 +423,14 @@ export interface LinuxInstallResult {
     message: string
 }
 
+export type MediaSaveMode = 'default' | 'save_as'
+
+export interface MediaExportFolderInfo {
+    path: string | null
+    displayName: string | null
+    isSaf: boolean
+}
+
 /** Bentuk `window.api` yang diekspos preload ke renderer. */
 export interface PreloadApi {
     getAppHealth(): Promise<AppHealth>
@@ -430,6 +438,7 @@ export interface PreloadApi {
     getTrade(id: number): Promise<TradeDetail | null>
     createTrade(payload: TradeSavePayload): Promise<MutationResult<number>>
     updateTrade(id: number, payload: TradeSavePayload): Promise<MutationResult<void>>
+    copyTradeJournal(sourceTradeId: number, targetTradeIds: number[]): Promise<MutationResult<number>>
     deleteTrade(id: number): Promise<MutationResult<void>>
     getTradeMeta(): Promise<TradeMeta>
     getSettings(): Promise<SettingsPayload>
@@ -513,7 +522,15 @@ export interface PreloadApi {
     // --- Utilitas Video (Remux fMP4 & Simpan/Bagikan Media Native) ---
     remuxVideoMp4?: (data: Uint8Array, audioData?: Uint8Array) => Promise<MutationResult<Uint8Array>>
     saveVideoFile?: (defaultName: string, data: Uint8Array) => Promise<MutationResult<string | null>>
-    saveMediaExport?: (fileName: string, mimeType: string, data: Uint8Array) => Promise<MutationResult<string | null>>
+    saveMediaExport?: (
+        fileName: string,
+        mimeType: string,
+        data: Uint8Array,
+        mode?: MediaSaveMode
+    ) => Promise<MutationResult<string | null>>
+    getMediaExportFolder?: () => Promise<MediaExportFolderInfo>
+    selectMediaExportFolder?: () => Promise<MutationResult<MediaExportFolderInfo | null>>
+    resetMediaExportFolder?: () => Promise<MutationResult<void>>
     shareMediaExport?: (fileName: string, mimeType: string, title: string, data: Uint8Array) => Promise<MutationResult<void>>
     copyMediaImage?: (fileName: string, mimeType: string, data: Uint8Array) => Promise<MutationResult<void>>
 }

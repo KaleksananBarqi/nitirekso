@@ -29,6 +29,8 @@ import type {
     LinuxInstallResult,
     LogEntry,
     MediaAssetInfo,
+    MediaExportFolderInfo,
+    MediaSaveMode,
     MediaUploadPayload,
     MutationResult,
     ReleaseMetadataResult,
@@ -146,6 +148,17 @@ export class NativeTauriAdapter implements IpcClient {
                 'update_trade',
                 { id, payload },
                 'TRADE_UPDATE_FAILED'
+            )
+        },
+
+        copyJournal: async (
+            sourceTradeId: number,
+            targetTradeIds: number[]
+        ): Promise<AppResult<number>> => {
+            return await invokeMutation<number>(
+                'copy_trade_journal',
+                { sourceTradeId, targetTradeIds },
+                'TRADE_COPY_JOURNAL_FAILED'
             )
         },
 
@@ -366,17 +379,43 @@ export class NativeTauriAdapter implements IpcClient {
         saveMediaExport: async (
             fileName: string,
             mimeType: string,
-            data: Uint8Array
+            data: Uint8Array,
+            mode: MediaSaveMode = 'default'
         ): Promise<AppResult<string | null>> => {
             const res = await invokeRawMedia<string | null>(
                 'save_media_export',
                 data,
-                { 'x-file-name': fileName, 'x-mime-type': mimeType },
+                { 'x-file-name': fileName, 'x-mime-type': mimeType, 'x-save-mode': mode },
                 'SAVE_MEDIA_EXPORT_FAILED',
                 'SAVE_MEDIA_EXPORT_ERROR',
                 'Gagal menyimpan berkas media'
             )
             return res.ok ? ok(res.data ?? null) : res
+        },
+
+        getExportFolder: async (): Promise<AppResult<MediaExportFolderInfo>> => {
+            return await invokeDirect<MediaExportFolderInfo>(
+                'get_media_export_folder',
+                undefined,
+                'EXPORT_FOLDER_GET_ERROR'
+            )
+        },
+
+        selectExportFolder: async (): Promise<AppResult<MediaExportFolderInfo | null>> => {
+            const res = await invokeMutation<MediaExportFolderInfo | null>(
+                'select_media_export_folder',
+                undefined,
+                'EXPORT_FOLDER_SELECT_FAILED'
+            )
+            return res.ok ? ok(res.data ?? null) : res
+        },
+
+        resetExportFolder: async (): Promise<AppResult<void>> => {
+            return await invokeMutation<void>(
+                'reset_media_export_folder',
+                undefined,
+                'EXPORT_FOLDER_RESET_FAILED'
+            )
         },
 
         shareMediaExport: async (

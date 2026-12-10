@@ -16,6 +16,8 @@ import {
 import { tableCellClass, tableClass, tableHeadCellClass, tableHeadClass, tableRowClass } from '../lib/ui'
 import { cn } from '../lib/utils'
 import { SharePnlModal } from '../components/SharePnlModal'
+import { CopyJournalModal } from '../components/CopyJournalModal'
+import { useI18n } from '../lib/i18n'
 
 /**
  * Trade Log — tabel data-dense.
@@ -92,6 +94,7 @@ interface TradeLogProps {
     onCreate: () => void
     hidePnl: boolean
     onExport: (format: 'csv' | 'json' | 'pdf') => void
+    onDataChanged?: () => void | Promise<void>
 }
 
 export function TradeLog({
@@ -102,11 +105,15 @@ export function TradeLog({
     onDelete,
     onCreate,
     hidePnl,
-    onExport
+    onExport,
+    onDataChanged
 }: TradeLogProps): React.JSX.Element {
+    const { t } = useI18n()
     const [sortKey, setSortKey] = useState<SortKey>('exitTime')
     const [sortDir, setSortDir] = useState<SortDirection>('desc')
     const [sharePnlDetail, setSharePnlDetail] = useState<TradeDetail | null>(null)
+    const [copyJournalSource, setCopyJournalSource] = useState<TradeDetail | null>(null)
+    const [copyBanner, setCopyBanner] = useState<string | null>(null)
 
     const sorted = useMemo(() => {
         const copy = [...trades]
@@ -261,7 +268,17 @@ export function TradeLog({
                                             </div>
                                         )}
 
-                                        <div className="mt-3 flex items-center justify-end gap-2 border-t border-border/60 pt-2.5">
+                                        <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-2.5">
+                                            {trades.length > 1 && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="min-h-11 px-3 text-xs"
+                                                    onClick={() => setCopyJournalSource(detail)}
+                                                >
+                                                    {t('journal.copy.button')}
+                                                </Button>
+                                            )}
                                             <Button
                                                 size="sm"
                                                 variant="ghost"
@@ -405,6 +422,16 @@ export function TradeLog({
                                         </td>
                                         <td className={tableCellClass('text-right')}>
                                             <div className="flex justify-end items-center gap-1">
+                                                {trades.length > 1 && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-7 px-2 text-[11px]"
+                                                        onClick={() => setCopyJournalSource(detail)}
+                                                    >
+                                                        {t('journal.copy.button')}
+                                                    </Button>
+                                                )}
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
@@ -466,6 +493,28 @@ export function TradeLog({
                         </span>
                     </div>
                 </footer>
+            )}
+
+            {/* Notifikasi Salin Jurnal */}
+            {copyBanner && (
+                <div className="fixed bottom-4 right-4 z-40 rounded-xl border border-profit/40 bg-card px-4 py-2.5 text-xs font-medium text-profit shadow-lg">
+                    {copyBanner}
+                </div>
+            )}
+
+            {/* Modal Salin Jurnal ke Transaksi Lain */}
+            {copyJournalSource && (
+                <CopyJournalModal
+                    isOpen={Boolean(copyJournalSource)}
+                    source={copyJournalSource}
+                    trades={trades}
+                    onClose={() => setCopyJournalSource(null)}
+                    onCopied={async (count) => {
+                        await onDataChanged?.()
+                        setCopyBanner(t('journal.copy.success', { count }))
+                        setTimeout(() => setCopyBanner(null), 3500)
+                    }}
+                />
             )}
 
             {/* Modal Pamer PnL Per Trade */}

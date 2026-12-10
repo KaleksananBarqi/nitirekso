@@ -7,6 +7,7 @@
  */
 
 import type {
+    MediaSaveMode,
     MutationResult,
     PreloadApi,
 } from '@shared/ipc-contract'
@@ -72,6 +73,8 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
         getTrade: async (id) => unwrapAppResult(await client.trades.get(id)),
         createTrade: async (payload) => toMutation(await client.trades.create(payload)),
         updateTrade: async (id, payload) => toMutation(await client.trades.update(id, payload)),
+        copyTradeJournal: async (sourceTradeId, targetTradeIds) =>
+            toMutation(await client.trades.copyJournal(sourceTradeId, targetTradeIds)),
         deleteTrade: async (id) => toMutation(await client.trades.delete(id)),
         getTradeMeta: async () => unwrapAppResult(await client.trades.getMeta()),
         exportJournal: async (format, filter) =>
@@ -104,8 +107,15 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
         },
         saveVideoFile: async (defaultName: string, data: Uint8Array) =>
             toMutation(await client.media.saveVideoFile(defaultName, data)),
-        saveMediaExport: async (fileName: string, mimeType: string, data: Uint8Array) =>
-            toMutation(await client.media.saveMediaExport(fileName, mimeType, data)),
+        saveMediaExport: async (
+            fileName: string,
+            mimeType: string,
+            data: Uint8Array,
+            mode?: MediaSaveMode
+        ) => toMutation(await client.media.saveMediaExport(fileName, mimeType, data, mode)),
+        getMediaExportFolder: async () => unwrapAppResult(await client.media.getExportFolder()),
+        selectMediaExportFolder: async () => toMutation(await client.media.selectExportFolder()),
+        resetMediaExportFolder: async () => toMutation(await client.media.resetExportFolder()),
         shareMediaExport: async (fileName: string, mimeType: string, title: string, data: Uint8Array) =>
             toMutation(await client.media.shareMediaExport(fileName, mimeType, title, data)),
         copyMediaImage: async (fileName: string, mimeType: string, data: Uint8Array) =>

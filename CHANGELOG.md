@@ -3,6 +3,20 @@
 Semua perubahan penting pada proyek **Aplikasi Trading Journal Otomatis** dicatat di file ini.
 Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menganut [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.14.0] - 2026-12-10
+
+### ✨ Fitur Baru
+- **Salin Jurnal Instan Antar Trade:** Untuk kamu yang sering membagi satu *setup* ke beberapa *entry* (misalnya *entry* agresif dan moderat), sekarang kamu bisa menyalin seluruh isi jurnal—termasuk *setup*, tesis, *review*, emosi, *grade*, tag, *checklist*, *screenshot*, hingga target SL/TP (*Planned Risk*)—langsung ke satu atau beberapa transaksi lain dalam sekali klik dari halaman **Trade Log**, **Journal Entry**, maupun **Editor Trade**. Daftar tujuan otomatis memprioritaskan transaksi pada *pair* yang sama dengan waktu berdekatan, serta memberi konfirmasi singkat bila jurnal tujuan sudah terisi.
+- **Folder Default Ekspor Media (1-Klik):** Kamu kini bisa menetapkan satu folder khusus di halaman **Pengaturan** maupun langsung dari jendela **Pamer PnL** dan **Pamer Analisa** agar setiap hasil ekspor gambar (PNG), animasi (GIF), dan video (MP4) langsung tersimpan dalam 1 klik tanpa berulang kali memilih folder. Di perangkat Desktop (Windows, macOS, Linux), tetap tersedia opsi cepat bila sesekali ingin menyimpan ke lokasi berbeda.
+- **Pilih Folder & Izin Akses Resmi di Android:** Saat pertama kali menyimpan kartu PnL atau video di Android (atau saat mengubah folder di Pengaturan), aplikasi kini memunculkan dialog izin folder resmi sistem Android sehingga seluruh hasil ekspor tersimpan rapi di satu folder pilihanmu dan tidak lagi tersebar di berbagai folder galeri atau unduhan.
+
+### ⚡ Peningkatan
+- **Penamaan Berkas Anti-Timpa:** Mengekspor kartu atau video berkali-kali dengan nama yang sama ke folder pilihanmu kini otomatis diberi penomoran baru sehingga hasil ekspor sebelumnya tetap aman dan tidak pernah tertimpa.
+- **Perlindungan Gambar Lampiran Bersama:** Menghapus salah satu *entry* hasil salinan jurnal tidak lagi ikut menghapus gambar *screenshot* yang masih dipakai oleh *entry* pasangannya.
+- **Peringatan Jelas Saat Folder Bermasalah:** Apabila folder tujuan ekspor terhapus atau izin akses folder di Android dicabut oleh sistem, aplikasi akan memberi peringatan langsung beserta tombol **Pilih Folder Ulang** agar hasil ekspor tidak diam-diam tersimpan ke tempat lain.
+
+---
+
 ## [1.13.0] - 2026-11-30
 
 ### ✨ Fitur Baru

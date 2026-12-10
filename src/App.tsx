@@ -336,8 +336,10 @@ export default function App(): React.JSX.Element {
             {isEditing ? (
                 <TradeEditor
                     detail={editing}
+                    trades={trades}
                     meta={meta}
                     onSaved={handleSaved}
+                    onDataChanged={reload}
                     onCancel={closeEditor}
                 />
             ) : route === 'dashboard' ? (
@@ -352,9 +354,10 @@ export default function App(): React.JSX.Element {
                     onCreate={() => setCreating(true)}
                     hidePnl={hidePnl}
                     onExport={(format) => void handleExport(format)}
+                    onDataChanged={reload}
                 />
             ) : route === 'journal' ? (
-                <JournalEntry trades={trades} onOpen={setEditing} />
+                <JournalEntry trades={trades} onOpen={setEditing} onDataChanged={reload} />
             ) : route === 'analytics' ? (
                 <Analytics trades={trades} hidePnl={hidePnl} />
             ) : route === 'settings' ? (

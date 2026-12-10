@@ -5,6 +5,7 @@
  * logika visual kanvas murni dari siklus hidup komponen React.
  */
 
+import type { MediaSaveMode } from '@shared/ipc-contract'
 import type { BgDimmingDirection, ExportAspect, FrameBgSource } from '../shareSettings'
 
 export type { ExportAspect, FrameBgSource }
@@ -146,6 +147,7 @@ export interface MediaExportOptions {
     spec: CardRenderSpec
     format: 'png' | 'mp4' | 'gif'
     filename?: string
+    saveMode?: MediaSaveMode
     aspect?: ExportAspect
     durationMs?: number
     fps?: number

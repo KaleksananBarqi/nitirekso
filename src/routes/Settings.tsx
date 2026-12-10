@@ -6,6 +6,7 @@ import { DeviceSyncPanel } from '../components/DeviceSyncPanel'
 import { ExchangeCredentials } from '../components/ExchangeCredentials'
 import { SyncPanel } from '../components/SyncPanel'
 import { ShareBrandingSettings } from '../components/ShareBrandingSettings'
+import { ExportFolderSettingsCard } from '../components/ExportFolderPanel'
 import { CustomColorSchemeCard } from '../components/CustomColorSchemeCard'
 import { Badge, Button, Card, CardHeader, ErrorNote, TextArea, ToggleSwitch } from '../components/ui'
 import type { Theme } from '../hooks/useTheme'
@@ -314,7 +315,12 @@ export function Settings({
                     )}
 
                     {/* ── TAB 3: KARTU SHARE ── */}
-                    {activeTab === 'share' && <ShareBrandingSettings />}
+                    {activeTab === 'share' && (
+                        <>
+                            <ExportFolderSettingsCard />
+                            <ShareBrandingSettings />
+                        </>
+                    )}
 
                     {/* ── TAB 4: JURNAL & AI ── */}
                     {activeTab === 'journal' && (

@@ -1,6 +1,6 @@
 {
     "name": "nitirekso",
-    "version": "1.13.0",
+    "version": "1.14.0",
     "private": true,
     "description": "nitirekso — Niti Transaksi, Rekso Evaluasi. Trading journal otomatis read-only untuk MEXC, Bitunix, Bybit, Binance, dan BingX Futures",
     "author": {

@@ -194,6 +194,15 @@ mod android_impl {
 
     #[derive(Debug, Clone, Serialize)]
     #[serde(rename_all = "camelCase")]
+    struct SaveToSafTreeArgs<'a> {
+        tree_uri: &'a str,
+        source_path: &'a str,
+        file_name: &'a str,
+        mime_type: &'a str,
+    }
+
+    #[derive(Debug, Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
     struct ShareFileArgs<'a> {
         source_path: &'a str,
         mime_type: &'a str,
@@ -505,6 +514,28 @@ mod android_impl {
                 },
             )
             .map_err(|e| format!("Gagal menyimpan berkas ke MediaStore Android: {}", e))?;
+        Ok(res.saved_location)
+    }
+
+    pub fn save_to_saf_tree(
+        app: &AppHandle,
+        tree_uri: &str,
+        source_path: &Path,
+        file_name: &str,
+        mime_type: &str,
+    ) -> Result<String, String> {
+        let s_str = source_path.to_string_lossy().to_string();
+        let res: SaveMediaStoreResponse = plugin(app)?
+            .run_mobile_plugin(
+                "saveToSafTree",
+                SaveToSafTreeArgs {
+                    tree_uri,
+                    source_path: &s_str,
+                    file_name,
+                    mime_type,
+                },
+            )
+            .map_err(|e| format!("{}", e))?;
         Ok(res.saved_location)
     }
 

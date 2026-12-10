@@ -587,6 +587,116 @@ fn write_planned_risk_tx(
     Ok(())
 }
 
+/// Menghitung jumlah trade aktif lain yang masih mereferensikan `screenshot_path` yang sama.
+pub fn count_screenshot_references(
+    conn: &Connection,
+    screenshot_path: &str,
+    exclude_trade_id: i64,
+) -> Result<i64> {
+    let trimmed = screenshot_path.trim();
+    if trimmed.is_empty() {
+        return Ok(0);
+    }
+    conn.query_row(
+        "SELECT COUNT(*) FROM trade_journal j
+         JOIN trades t ON t.id = j.trade_id
+         WHERE t.deleted_at IS NULL
+           AND j.trade_id != ?1
+           AND j.screenshot_path = ?2",
+        params![exclude_trade_id, trimmed],
+        |r| r.get(0),
+    )
+}
+
+/// Menyalin seluruh isi jurnal (setup, thesis, review, emosi, grade, screenshot, tags, checklist)
+/// beserta Planned Risk dari satu trade sumber ke satu atau beberapa trade tujuan secara atomik.
+pub fn copy_trade_journal(
+    conn: &mut Connection,
+    source_trade_id: i64,
+    target_trade_ids: &[i64],
+) -> Result<usize> {
+    let Some(source) = get_trade(conn, source_trade_id)? else {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    };
+
+    let mut unique_targets: Vec<i64> = Vec::new();
+    let mut seen: HashSet<i64> = HashSet::new();
+    for &tid in target_trade_ids {
+        if tid != source_trade_id && seen.insert(tid) {
+            unique_targets.push(tid);
+        }
+    }
+    if unique_targets.is_empty() {
+        return Ok(0);
+    }
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64;
+
+    let journal_input = JournalInput {
+        setup_tag: source.journal.as_ref().and_then(|j| j.setup_tag.clone()),
+        pre_trade_thesis: source.journal.as_ref().and_then(|j| j.pre_trade_thesis.clone()),
+        post_trade_review: source.journal.as_ref().and_then(|j| j.post_trade_review.clone()),
+        emotion_tag: source.journal.as_ref().and_then(|j| j.emotion_tag.clone()),
+        execution_grade: source.journal.as_ref().and_then(|j| j.execution_grade.clone()),
+        screenshot_path: source.journal.as_ref().and_then(|j| j.screenshot_path.clone()),
+        tags: Some(source.tags.iter().map(|t| t.name.clone()).collect()),
+        checklist: Some(
+            source
+                .checklist
+                .iter()
+                .map(|c| crate::models::ChecklistInputItem {
+                    label: c.label.clone(),
+                    checked: c.checked,
+                })
+                .collect(),
+        ),
+    };
+
+    let planned_risk_input = source.planned_risk.as_ref().map(|r| PlannedRiskInput {
+        planned_stop: r.planned_stop,
+        planned_target: r.planned_target,
+        risk_amount: r.risk_amount,
+        planned_rr: r.planned_rr,
+    });
+
+    let tx = conn.transaction()?;
+    let mut copied_count = 0usize;
+
+    for target_id in unique_targets {
+        let exists: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM trades WHERE id = ?1 AND deleted_at IS NULL)",
+                params![target_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|v| v == 1)?;
+        if !exists {
+            continue;
+        }
+
+        write_journal_tx(&tx, target_id, Some(&journal_input), now)?;
+        if let Some(ref risk) = planned_risk_input {
+            write_planned_risk_tx(&tx, target_id, Some(risk))?;
+        } else {
+            tx.execute(
+                "DELETE FROM planned_risk WHERE trade_id = ?1",
+                params![target_id],
+            )?;
+        }
+        tx.execute(
+            "UPDATE trades SET updated_at = ?1 WHERE id = ?2",
+            params![now, target_id],
+        )?;
+        copied_count += 1;
+    }
+
+    tx.commit()?;
+    Ok(copied_count)
+}
+
 pub fn get_trade_meta(conn: &Connection) -> Result<TradeMeta> {
     // 1. Symbols
     let mut stmt = conn.prepare(
@@ -654,4 +764,146 @@ pub fn get_trade_meta(conn: &Connection) -> Result<TradeMeta> {
         checklist_template,
         total_trades,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::migrations::run_migrations;
+    use crate::models::ChecklistInputItem;
+
+    fn sample_trade_input(symbol: &str, entry_price: f64) -> TradeInput {
+        TradeInput {
+            exchange: "binance".to_string(),
+            external_id: None,
+            symbol: symbol.to_string(),
+            direction: "long".to_string(),
+            margin_mode: Some("isolated".to_string()),
+            leverage: 10.0,
+            entry_price,
+            exit_price: entry_price + 100.0,
+            size: 0.1,
+            entry_time: 1_700_000_000_000,
+            exit_time: 1_700_003_600_000,
+            realized_pnl: 10.0,
+            fee_open: 0.25,
+            fee_close: 0.25,
+            funding_fee: 0.0,
+        }
+    }
+
+    #[test]
+    fn test_copy_trade_journal_copies_journal_and_planned_risk_and_protects_screenshot() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+
+        let source_journal = JournalInput {
+            setup_tag: Some("SMC OB Retest".to_string()),
+            pre_trade_thesis: Some("Entry aggressive di 15m OB".to_string()),
+            post_trade_review: Some("TP kena rapi".to_string()),
+            emotion_tag: Some("Tenang".to_string()),
+            execution_grade: Some("A".to_string()),
+            screenshot_path: Some("shared-chart.png".to_string()),
+            tags: Some(vec!["SMC".to_string(), "London".to_string()]),
+            checklist: Some(vec![
+                ChecklistInputItem {
+                    label: "HTF searah".to_string(),
+                    checked: true,
+                },
+                ChecklistInputItem {
+                    label: "RR minimal 1:2".to_string(),
+                    checked: true,
+                },
+            ]),
+        };
+        let source_risk = PlannedRiskInput {
+            planned_stop: Some(59000.0),
+            planned_target: Some(63000.0),
+            risk_amount: Some(50.0),
+            planned_rr: Some(3.0),
+        };
+
+        let src_id = create_trade(
+            &mut conn,
+            &sample_trade_input("BTCUSDT", 60000.0),
+            Some(&source_journal),
+            Some(&source_risk),
+        )
+        .unwrap();
+        let target_id = create_trade(
+            &mut conn,
+            &sample_trade_input("BTCUSDT", 60250.0),
+            None,
+            None,
+        )
+        .unwrap();
+        let existing_target_id = create_trade(
+            &mut conn,
+            &sample_trade_input("BTCUSDT", 60500.0),
+            Some(&JournalInput {
+                setup_tag: Some("Old Setup".to_string()),
+                pre_trade_thesis: Some("Catatan lama".to_string()),
+                post_trade_review: None,
+                emotion_tag: Some("FOMO".to_string()),
+                execution_grade: Some("C".to_string()),
+                screenshot_path: None,
+                tags: Some(vec!["OldTag".to_string()]),
+                checklist: Some(vec![ChecklistInputItem {
+                    label: "Old item".to_string(),
+                    checked: false,
+                }]),
+            }),
+            Some(&PlannedRiskInput {
+                planned_stop: Some(58000.0),
+                planned_target: Some(61000.0),
+                risk_amount: Some(25.0),
+                planned_rr: Some(1.0),
+            }),
+        )
+        .unwrap();
+
+        let copied = copy_trade_journal(
+            &mut conn,
+            src_id,
+            &[src_id, target_id, existing_target_id],
+        )
+        .unwrap();
+        assert_eq!(copied, 2);
+
+        for tid in [target_id, existing_target_id] {
+            let target = get_trade(&conn, tid).unwrap().unwrap();
+            let tj = target.journal.unwrap();
+            assert_eq!(tj.setup_tag.as_deref(), Some("SMC OB Retest"));
+            assert_eq!(tj.pre_trade_thesis.as_deref(), Some("Entry aggressive di 15m OB"));
+            assert_eq!(tj.post_trade_review.as_deref(), Some("TP kena rapi"));
+            assert_eq!(tj.emotion_tag.as_deref(), Some("Tenang"));
+            assert_eq!(tj.execution_grade.as_deref(), Some("A"));
+            assert_eq!(tj.screenshot_path.as_deref(), Some("shared-chart.png"));
+            assert_eq!(target.checklist.len(), 2);
+            assert!(target.checklist[0].checked);
+            assert_eq!(target.tags.len(), 2);
+
+            let tr = target.planned_risk.unwrap();
+            assert_eq!(tr.planned_stop, Some(59000.0));
+            assert_eq!(tr.planned_target, Some(63000.0));
+            assert_eq!(tr.risk_amount, Some(50.0));
+            assert_eq!(tr.planned_rr, Some(3.0));
+        }
+
+        // Pastikan ref-count screenshot terdeteksi sebelum penghapusan
+        assert_eq!(
+            count_screenshot_references(&conn, "shared-chart.png", src_id).unwrap(),
+            2
+        );
+        delete_trade(&conn, target_id).unwrap();
+        assert_eq!(
+            count_screenshot_references(&conn, "shared-chart.png", src_id).unwrap(),
+            1
+        );
+        delete_trade(&conn, existing_target_id).unwrap();
+        assert_eq!(
+            count_screenshot_references(&conn, "shared-chart.png", src_id).unwrap(),
+            0
+        );
+    }
 }

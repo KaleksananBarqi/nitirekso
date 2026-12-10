@@ -85,6 +85,53 @@ pub fn update_trade(
 }
 
 #[tauri::command]
+pub fn copy_trade_journal(
+    state: State<'_, DbState>,
+    vault: State<'_, VaultState>,
+    source_trade_id: i64,
+    target_trade_ids: Vec<i64>,
+) -> Result<MutationResult<usize>, String> {
+    if target_trade_ids.is_empty() {
+        return Ok(MutationResult::fail(
+            "Pilih minimal satu transaksi tujuan.".to_string(),
+        ));
+    }
+
+    let mut conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let mut before_snapshots = std::collections::HashMap::new();
+    for &tid in &target_trade_ids {
+        if tid != source_trade_id {
+            if let Ok(Some(detail)) = trades::get_trade(&conn, tid) {
+                before_snapshots.insert(tid, detail);
+            }
+        }
+    }
+
+    match trades::copy_trade_journal(&mut conn, source_trade_id, &target_trade_ids) {
+        Ok(copied) => {
+            for (&tid, before) in &before_snapshots {
+                let after = trades::get_trade(&conn, tid).ok().flatten();
+                let _ = vault.emit_trade_update_diff_if_connected(
+                    &conn,
+                    tid,
+                    Some(before),
+                    after.as_ref(),
+                );
+            }
+            Ok(MutationResult::success(copied))
+        }
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(MutationResult::fail(format!(
+            "Transaksi sumber dengan ID {} tidak ditemukan",
+            source_trade_id
+        ))),
+        Err(e) => Ok(MutationResult::fail(format!(
+            "Gagal menyalin jurnal transaksi: {}",
+            e
+        ))),
+    }
+}
+
+#[tauri::command]
 pub fn delete_trade(
     state: State<'_, DbState>,
     vault: State<'_, VaultState>,
@@ -95,7 +142,11 @@ pub fn delete_trade(
     if let Ok(Some(detail)) = trades::get_trade(&conn, id) {
         if let Some(journal) = detail.journal {
             if let Some(screenshot_path) = journal.screenshot_path {
-                crate::screenshots::delete_screenshot(&state.db_path, &screenshot_path);
+                let other_refs = trades::count_screenshot_references(&conn, &screenshot_path, id)
+                    .unwrap_or(0);
+                if other_refs == 0 {
+                    crate::screenshots::delete_screenshot(&state.db_path, &screenshot_path);
+                }
             }
         }
     }

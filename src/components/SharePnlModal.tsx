@@ -44,6 +44,7 @@ import { buildCaptionContext, renderCaption } from '../lib/caption-generator'
 import { useHidePnl } from '../hooks/useHidePnl'
 import {
     CardCanvasEngine,
+    ExportFolderUnavailableError,
     buildPnlCardSpec,
     exportCardMedia,
     saveMediaFile,
@@ -51,6 +52,7 @@ import {
     shareMediaFile
 } from '../lib/share'
 import { isAndroidApp } from '../lib/platform'
+import { ExportFolderBar, useMediaExportFolder } from './ExportFolderPanel'
 
 // ---------------------------------------------------------------------------
 // Tipe Props
@@ -914,27 +916,48 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
         return rawCardCanvas
     }, [drawToCanvas, exportAspect, getActiveWallpaperMedia, frameBgSource, frameBlur, frameDim, isCustomBgActive])
 
-    const handleDownload = async () => {
+    const exportFolderState = useMediaExportFolder()
+    const [askLocationOnce, setAskLocationOnce] = useState(false)
+    const [lastSavedLocation, setLastSavedLocation] = useState<string | null>(null)
+    const [folderError, setFolderError] = useState<string | null>(null)
+
+    const resolveEffectiveSaveMode = (explicit?: 'default' | 'save_as'): 'default' | 'save_as' =>
+        explicit ?? (askLocationOnce ? 'save_as' : 'default')
+
+    const handleDownload = async (saveMode?: 'default' | 'save_as') => {
         setDownloading(true)
+        setFolderError(null)
+        setLastSavedLocation(null)
+        const mode = resolveEffectiveSaveMode(saveMode)
         try {
             const spec = buildCurrentSpec()
             const activeWp = getActiveWallpaperMedia()
-            await exportCardMedia({
+            const result = await exportCardMedia({
                 spec,
                 format: 'png',
+                saveMode: mode,
                 aspect: exportAspect,
                 frameBgSource,
                 frameBlur,
                 frameDim,
                 wallpaperMediaElement: isCustomBgActive ? activeWp : null,
             })
+            if (result.savedFilePath) {
+                setLastSavedLocation(result.savedFilePath)
+                if (askLocationOnce) setAskLocationOnce(false)
+                void exportFolderState.refresh()
+            }
         } catch (err) {
-            logSharePnlError(
-                SharePnlErrorCode.FILE_SAVE_FAILED,
-                'Gagal menghasilkan atau mengunduh berkas gambar PNG kartu',
-                err,
-                'ERROR'
-            )
+            if (err instanceof ExportFolderUnavailableError) {
+                setFolderError(err.message)
+            } else {
+                logSharePnlError(
+                    SharePnlErrorCode.FILE_SAVE_FAILED,
+                    'Gagal menghasilkan atau mengunduh berkas gambar PNG kartu',
+                    err,
+                    'ERROR'
+                )
+            }
         } finally {
             setDownloading(false)
         }
@@ -962,9 +985,12 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
         return 15
     }
 
-    const handleExportVideo = async () => {
+    const handleExportVideo = async (saveMode?: 'default' | 'save_as') => {
         setExportingVideo(true)
         setVideoProgress(0)
+        setFolderError(null)
+        setLastSavedLocation(null)
+        const mode = resolveEffectiveSaveMode(saveMode)
         try {
             const spec = buildCurrentSpec()
             const activeWp = getActiveWallpaperMedia()
@@ -984,6 +1010,7 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
             const result = await exportCardMedia({
                 spec,
                 format: 'mp4',
+                saveMode: mode,
                 aspect: exportAspect,
                 durationMs,
                 fps,
@@ -996,6 +1023,11 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                 onProgress: (pct) => setVideoProgress(pct),
             })
 
+            if (result.savedFilePath) {
+                setLastSavedLocation(result.savedFilePath)
+                if (askLocationOnce) setAskLocationOnce(false)
+                void exportFolderState.refresh()
+            }
             const previewUrl = URL.createObjectURL(result.blob)
             setExportedVideoResult({
                 url: previewUrl,
@@ -1004,12 +1036,16 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                 savedPath: result.savedFilePath ?? null
             })
         } catch (err) {
-            logSharePnlError(
-                SharePnlErrorCode.VIDEO_ENCODE_FRAME_FAILED,
-                'Proses ekspor video kartu Share PnL gagal',
-                err,
-                'ERROR'
-            )
+            if (err instanceof ExportFolderUnavailableError) {
+                setFolderError(err.message)
+            } else {
+                logSharePnlError(
+                    SharePnlErrorCode.VIDEO_ENCODE_FRAME_FAILED,
+                    'Proses ekspor video kartu Share PnL gagal',
+                    err,
+                    'ERROR'
+                )
+            }
         } finally {
             setExportingVideo(false)
             setVideoProgress(0)
@@ -1020,35 +1056,46 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
     const handleSaveExportedAgain = async () => {
         if (!exportedVideoResult) return
         setIsSavingExportedAgain(true)
+        setFolderError(null)
         try {
             const savedPath = await saveMediaFile(
                 exportedVideoResult.filename,
-                exportedVideoResult.blob
+                exportedVideoResult.blob,
+                'save_as'
             )
             if (savedPath) {
+                setLastSavedLocation(savedPath)
                 setExportedVideoResult((prev) => prev ? { ...prev, savedPath } : null)
             }
         } catch (e) {
-            logSharePnlError(
-                SharePnlErrorCode.FILE_SAVE_FAILED,
-                'Gagal menyimpan ulang berkas video hasil ekspor',
-                e,
-                'ERROR'
-            )
+            if (e instanceof ExportFolderUnavailableError) {
+                setFolderError(e.message)
+            } else {
+                logSharePnlError(
+                    SharePnlErrorCode.FILE_SAVE_FAILED,
+                    'Gagal menyimpan ulang berkas video hasil ekspor',
+                    e,
+                    'ERROR'
+                )
+            }
         } finally {
             setIsSavingExportedAgain(false)
         }
     }
 
-    const handleExportGif = async () => {
+    const handleExportGif = async (saveMode?: 'default' | 'save_as') => {
         setExportingGif(true)
         setGifProgress(0)
+        setFolderError(null)
+        setLastSavedLocation(null)
+        const mode = resolveEffectiveSaveMode(saveMode)
         try {
             const spec = buildCurrentSpec()
             const activeWp = getActiveWallpaperMedia()
-            await exportCardMedia({
+            const result = await exportCardMedia({
                 spec,
                 format: 'gif',
+                saveMode: mode,
                 aspect: exportAspect,
                 durationMs: 2000,
                 fps: 8,
@@ -1058,13 +1105,22 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                 wallpaperMediaElement: isCustomBgActive ? activeWp : null,
                 onProgress: (pct) => setGifProgress(pct),
             })
+            if (result.savedFilePath) {
+                setLastSavedLocation(result.savedFilePath)
+                if (askLocationOnce) setAskLocationOnce(false)
+                void exportFolderState.refresh()
+            }
         } catch (err) {
-            logSharePnlError(
-                SharePnlErrorCode.VIDEO_ENCODE_FRAME_FAILED,
-                'Gagal mengekspor kartu ke animasi GIF',
-                err,
-                'ERROR'
-            )
+            if (err instanceof ExportFolderUnavailableError) {
+                setFolderError(err.message)
+            } else {
+                logSharePnlError(
+                    SharePnlErrorCode.VIDEO_ENCODE_FRAME_FAILED,
+                    'Gagal mengekspor kartu ke animasi GIF',
+                    err,
+                    'ERROR'
+                )
+            }
         } finally {
             setExportingGif(false)
             setGifProgress(0)
@@ -1921,6 +1977,14 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                             </span>
                         )}
                     </div>
+                    <ExportFolderBar
+                        folderState={exportFolderState}
+                        askLocationOnce={askLocationOnce}
+                        onToggleAskLocationOnce={setAskLocationOnce}
+                        savedLocation={lastSavedLocation}
+                        folderUnavailableError={folderError}
+                        onClearError={() => setFolderError(null)}
+                    />
                     <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center sm:justify-between">
                     {[
                         {
@@ -1932,7 +1996,7 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                                 </svg>
                             ),
                             label: downloading ? 'Menyimpan...' : 'Save PNG (HQ)',
-                            onClick: handleDownload,
+                            onClick: () => void handleDownload(),
                             disabled: downloading || exportingVideo || exportingGif,
                         },
                         {
