@@ -105,10 +105,7 @@ pub fn get_media_export_folder(
     #[cfg(target_os = "android")]
     let display_name = if is_saf {
         if let Some(ref uri) = path {
-            crate::android_bridge::get_tree_display_name(&app, uri)
-                .ok()
-                .flatten()
-                .or(stored_name)
+            crate::android_bridge::get_tree_display_name(&app, uri).or(stored_name)
         } else {
             stored_name
         }
