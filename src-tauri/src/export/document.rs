@@ -1053,7 +1053,7 @@ pub fn export_review_document_to_file(
     let media_map = collect_media_map(conn, db_path, &doc.content_md);
     let slug = sanitize_doc_filename(&doc.title);
 
-    let (ext, _mime, bytes): (&str, &str, Vec<u8>) = match format {
+    let (ext, mime, bytes): (&str, &str, Vec<u8>) = match format {
         "md" => (
             "md",
             "text/markdown",
@@ -1076,7 +1076,7 @@ pub fn export_review_document_to_file(
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        let _ = app;
+        let _ = (app, mime);
         let mut dialog = rfd::FileDialog::new()
             .set_title(&format!("Simpan Dokumen Evaluasi ({})", format.to_uppercase()))
             .set_file_name(&default_name);
