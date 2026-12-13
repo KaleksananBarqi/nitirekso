@@ -3,6 +3,19 @@
 Semua perubahan penting pada proyek **Aplikasi Trading Journal Otomatis** dicatat di file ini.
 Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menganut [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.15.0] - 2026-12-13
+
+### ✨ Fitur Baru
+- **Mode Privasi Hide USD Menyeluruh:** Sekarang kamu bisa menyembunyikan seluruh nominal mata uang, saldo, ekuitas, biaya transaksi, funding, modal awal, hingga nominal pada grafik, pratinjau kartu, dan hasil analisa AI di semua halaman aplikasi agar tetap aman saat mengambil atau membagikan tangkapan layar. Metrik kinerja non-USD seperti *Win Rate*, *Profit Factor*, *R-Multiple*, *Recovery Factor*, dan persentase ROI tetap tampil jelas. Di Kartu Share Analitik, label USDT dan kotak sensor tidak lagi muncul saat mode privasi aktif sehingga sorotan langsung tertuju pada total *R-Multiple* dan rasio performa.
+- **Dokumen Evaluasi Berkala (Mingguan, Bulanan & Bebas):** Kini tersedia sub-tab **Evaluasi Berkala** di halaman **Jurnal** untuk menulis catatan refleksi di luar catatan per transaksi. Dilengkapi editor dokumen modern (heading, daftar cek, kutipan, serta sisip/tempel *screenshot* chart), template evaluasi siap pakai, ringkasan performa otomatis sesuai periode, simpan otomatis, sinkronisasi aman antar perangkat lewat Sync Vault / Syncthing, serta ekspor 1-klik ke **Markdown (.md)**, **Microsoft Word (.docx)**, dan **siap cetak PDF** untuk Desktop maupun Android.
+- **Ekspor CSV, JSON & PDF Mingguan dan Rentang Tanggal Kustom:** Jendela ekspor terpadu di **Trade Log** dan pintasan **Ekspor CSV** di **Analytics** kini menyediakan pilihan periode cepat (*Minggu Ini*, *Minggu Lalu*, *7 Hari Terakhir*, *Bulan Ini*, *Bulan Lalu*, *Semua*, hingga rentang tanggal bebas Senin sampai Minggu sesuai waktu lokal), pratinjau jumlah transaksi yang cocok beserta nama berkas otomatis, serta opsi **Mode Privasi** untuk menyembunyikan kolom nominal USD saat dibagikan.
+
+### ⚡ Peningkatan
+- **Pengalaman Wawasan AI (AI Analyzer) Lebih Nyaman & Tes Koneksi:** Panel **Wawasan AI** di halaman **Analytics** kini otomatis mengikuti filter aktif, menampilkan status model yang terhubung dan pintasan ke Pengaturan, menyediakan 3 mode fokus analisa (*Evaluasi Menyeluruh*, *Audit Psikologi & Emosi*, *Audit Risiko & Setup*) plus pertanyaan bebas, menyimpan hasil terakhir secara otomatis, serta tombol 1-klik **Salin Markdown** dan **Jadikan Dokumen Evaluasi**. Di halaman **Pengaturan**, tersedia preset cepat berbagai provider AI, tombol **Tes Koneksi** dengan info latensi, serta kemudahan mengganti model atau alamat server tanpa perlu mengetik ulang *API key*.
+- **Ketersediaan Multi-Platform:** Seluruh fitur baru dan peningkatan di atas tersedia untuk perangkat **Windows, macOS, Linux, dan Android**.
+
+---
+
 ## [1.14.0] - 2026-12-10
 
 ### ✨ Fitur Baru
