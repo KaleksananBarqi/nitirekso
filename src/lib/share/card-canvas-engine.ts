@@ -1095,18 +1095,27 @@ export class CardCanvasEngine {
         ctx.fill()
         ctx.stroke()
 
-        // Label NET PNL
+        // Label Hero (Total Net PnL atau Non-USD Total R / Profit Factor saat hideNominal aktif)
+        const hasTotalR = data.totalR !== undefined && data.totalR !== null
+        const pfValueText = data.profitFactor !== undefined
+            ? (Number.isFinite(data.profitFactor) ? data.profitFactor.toFixed(2) : '∞')
+            : '-'
+        const heroLabel = hideNominal
+            ? (hasTotalR ? 'TOTAL R-MULTIPLE' : 'PROFIT FACTOR')
+            : translate('share.card.totalNetRealizedPnl')
+        const heroValue = hideNominal
+            ? (hasTotalR ? `${data.totalR! >= 0 ? '+' : ''}${data.totalR!.toFixed(2)} R` : pfValueText)
+            : `${isProfit ? '+' : ''}${formatPnl(data.netPnlTotal)} USDT`
+        const heroPositive = hideNominal && hasTotalR ? data.totalR! >= 0 : isProfit
+
         ctx.font = `400 15px ${SHARE_FONT_SANS}`
         ctx.fillStyle = theme.textSub
-        ctx.fillText(translate('share.card.totalNetRealizedPnl'), heroX + 24, heroY + 34)
+        ctx.fillText(heroLabel, heroX + 24, heroY + 34)
 
-        // Nilai PnL (Monospace Tabular)
+        // Nilai Hero (Monospace Tabular)
         ctx.font = `bold 42px ${SHARE_FONT_MONO}`
-        ctx.fillStyle = isProfit ? theme.accentProfit : theme.accentLoss
-        const pnlText = hideNominal
-            ? (isProfit ? '+••••' : '-••••')
-            : `${isProfit ? '+' : ''}${formatPnl(data.netPnlTotal)} USDT`
-        ctx.fillText(pnlText, heroX + 24, heroY + 86)
+        ctx.fillStyle = heroPositive ? theme.accentProfit : theme.accentLoss
+        ctx.fillText(heroValue, heroX + 24, heroY + 86)
 
         // Win Rate Box di sisi kanan hero
         const winBoxW = 200
@@ -1208,7 +1217,7 @@ export class CardCanvasEngine {
                     label: 'EXPECTANCY (R)',
                     value: data.expectancyR !== undefined && data.expectancyR !== null
                         ? `${data.expectancyR >= 0 ? '+' : ''}${data.expectancyR.toFixed(2)} R`
-                        : (hideNominal ? '••••' : (data.expectancy !== undefined && data.expectancy !== null ? `${formatPnl(data.expectancy)} USDT` : '—'))
+                        : (hideNominal ? '-' : (data.expectancy !== undefined && data.expectancy !== null ? `${formatPnl(data.expectancy)} USDT` : '-'))
                 },
                 {
                     label: 'RECOVERY FACTOR',
@@ -1218,14 +1227,29 @@ export class CardCanvasEngine {
                     label: 'MAX STREAK',
                     value: streakStr
                 },
-                {
-                    label: 'MAX DRAWDOWN',
-                    value: hideNominal ? '••••' : (data.maxDrawdown !== undefined ? `${formatPnl(data.maxDrawdown)} USDT` : (data.maxDrawdownPercent !== undefined ? `${data.maxDrawdownPercent.toFixed(1)}%` : '—'))
-                },
-                {
-                    label: 'AVG WIN / LOSS',
-                    value: hideNominal ? '•••• / ••••' : `${formatPnl(data.avgWin || 0)} / ${formatPnl(data.avgLoss || 0)}`
-                }
+                ...(hideNominal
+                    ? [
+                          {
+                              label: 'MAX DRAWDOWN (%)',
+                              value: data.maxDrawdownPercent !== undefined ? `${data.maxDrawdownPercent.toFixed(1)}%` : '-'
+                          },
+                          {
+                              label: 'WIN / LOSS',
+                              value: `${data.winCount ?? 0}W / ${data.lossCount ?? 0}L`
+                          }
+                      ]
+                    : [
+                          {
+                              label: 'MAX DRAWDOWN',
+                              value: data.maxDrawdown !== undefined
+                                  ? `${formatPnl(data.maxDrawdown)} USDT`
+                                  : (data.maxDrawdownPercent !== undefined ? `${data.maxDrawdownPercent.toFixed(1)}%` : '-')
+                          },
+                          {
+                              label: 'AVG WIN / LOSS',
+                              value: `${formatPnl(data.avgWin || 0)} / ${formatPnl(data.avgLoss || 0)}`
+                          }
+                      ])
             ]
 
             ctx.save()

@@ -560,7 +560,7 @@ describe('CardCanvasEngine', () => {
             expect(record.textDrawn.some(t => t.includes('setup breakout'))).toBe(true)
         })
 
-        it('menyamarkan total nominal PnL pada ringkasan portofolio jika mode privasi aktif', () => {
+        it('menghilangkan seluruh nominal USD dan label USDT pada ringkasan portofolio jika mode privasi aktif', () => {
             const engine = new CardCanvasEngine()
             const { canvas, record } = createMockCanvas(1280, 720)
 
@@ -573,7 +573,9 @@ describe('CardCanvasEngine', () => {
 
             engine.render(spec, canvas)
             expect(record.textDrawn.some(t => t.includes('4,850.25'))).toBe(false)
-            expect(record.textDrawn.some(t => t.includes('★★★★★') || t.includes('••••'))).toBe(true)
+            expect(record.textDrawn.some(t => t.includes('USDT'))).toBe(false)
+            expect(record.textDrawn.some(t => t.includes('••••'))).toBe(false)
+            expect(record.textDrawn.some(t => t.includes('PROFIT FACTOR') || t.includes('TOTAL R-MULTIPLE'))).toBe(true)
         })
 
         it('merender kartu analitik kumulatif dengan kurva ekuitas, 8 metrik bento grid, dan kode referral', () => {

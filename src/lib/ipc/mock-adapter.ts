@@ -10,6 +10,8 @@ import type {
     AccountBalance,
     AiConfigPayload,
     AiConfigStatus,
+    AiConnectionTestResult,
+    AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
     BackupRestoreResult,
@@ -17,11 +19,13 @@ import type {
     BackupStatusPayload,
     BtcKlinePoint,
     ChecklistItem,
+    CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
     DeviceSyncConnectPayload,
     DeviceSyncRunResult,
     DeviceSyncStatusPayload,
+    ExportJournalOptions,
     InstallEnvironment,
     InstallKind,
     JournalAnalysisResult,
@@ -33,6 +37,10 @@ import type {
     MediaSaveMode,
     MediaUploadPayload,
     ReleaseMetadataResult,
+    ReviewDocument,
+    ReviewDocumentExportFormat,
+    ReviewDocumentExportOptions,
+    ReviewPeriodType,
     ScreenshotUploadPayload,
     SettingsPayload,
     SyncableExchange,
@@ -44,6 +52,7 @@ import type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
 import type {
     PlannedRisk,
@@ -61,6 +70,7 @@ import {
     type DeviceSyncClient,
     type IpcClient,
     type MediaClient,
+    type ReviewsClient,
     type SettingsClient,
     type SyncClient,
     type SystemClient,
@@ -117,6 +127,8 @@ export class InMemoryMockAdapter implements IpcClient {
     }
     private syncProgressListeners: Set<(progress: SyncProgressPayload) => void> = new Set()
     private nextTradeId = 1
+    private reviewsState: ReviewDocument[] = []
+    private nextReviewId = 1
 
     constructor(initialState?: InMemoryMockState) {
         if (initialState?.trades) {
@@ -230,7 +242,7 @@ export class InMemoryMockAdapter implements IpcClient {
                 )
             }
             if (filter?.from !== undefined) {
-                result = result.filter((t) => t.trade.entryTime >= filter.from!)
+                result = result.filter((t) => t.trade.exitTime >= filter.from!)
             }
             if (filter?.to !== undefined) {
                 result = result.filter((t) => t.trade.exitTime <= filter.to!)
@@ -536,7 +548,8 @@ export class InMemoryMockAdapter implements IpcClient {
 
         exportJournal: async (
             format: 'csv' | 'json' | 'pdf',
-            filter?: TradeFilterPayload
+            filter?: TradeFilterPayload,
+            options?: ExportJournalOptions
         ): Promise<AppResult<string>> => {
             const listRes = await this.trades.list(filter)
             if (!listRes.ok) return listRes
@@ -545,6 +558,17 @@ export class InMemoryMockAdapter implements IpcClient {
                 return ok(JSON.stringify(listRes.data, null, 2))
             }
             if (format === 'csv') {
+                if (options?.hideUsd) {
+                    const header = 'id,symbol,direction,entryPrice,exitPrice,outcome\n'
+                    const rows = listRes.data
+                        .map((t) => {
+                            const outcome =
+                                t.trade.realizedPnl > 0 ? 'Profit' : t.trade.realizedPnl < 0 ? 'Loss' : 'BreakEven'
+                            return `${t.trade.id},${t.trade.symbol},${t.trade.direction},${t.trade.entryPrice},${t.trade.exitPrice},${outcome}`
+                        })
+                        .join('\n')
+                    return ok(header + rows)
+                }
                 const header = 'id,symbol,direction,entryPrice,exitPrice,realizedPnl\n'
                 const rows = listRes.data
                     .map(
@@ -555,6 +579,83 @@ export class InMemoryMockAdapter implements IpcClient {
                 return ok(header + rows)
             }
             return ok('/mock/path/journal-export.pdf')
+        },
+    }
+
+    // -----------------------------------------------------------------------
+    // Domain Reviews
+    // -----------------------------------------------------------------------
+
+    public readonly reviews: ReviewsClient = {
+        list: async (periodType?: ReviewPeriodType | 'all'): Promise<AppResult<ReviewDocument[]>> => {
+            const list =
+                periodType && periodType !== 'all'
+                    ? this.reviewsState.filter((d) => d.periodType === periodType)
+                    : [...this.reviewsState]
+            list.sort((a, b) => b.updatedAt - a.updatedAt)
+            return ok(list)
+        },
+
+        get: async (id: number): Promise<AppResult<ReviewDocument | null>> => {
+            return ok(this.reviewsState.find((d) => d.id === id) ?? null)
+        },
+
+        create: async (payload: CreateReviewDocumentPayload): Promise<AppResult<ReviewDocument>> => {
+            const now = Date.now()
+            const doc: ReviewDocument = {
+                id: this.nextReviewId++,
+                uuid: `mock-review-${now}-${this.nextReviewId}`,
+                periodType: payload.periodType,
+                periodStart: payload.periodStart ?? null,
+                periodEnd: payload.periodEnd ?? null,
+                title: payload.title.trim() || 'Evaluasi Tanpa Judul',
+                contentMd: payload.contentMd,
+                tags: payload.tags ?? [],
+                createdAt: now,
+                updatedAt: now,
+            }
+            this.reviewsState.unshift(doc)
+            return ok(doc)
+        },
+
+        update: async (
+            id: number,
+            payload: UpdateReviewDocumentPayload
+        ): Promise<AppResult<ReviewDocument>> => {
+            const idx = this.reviewsState.findIndex((d) => d.id === id)
+            if (idx === -1) {
+                return err(createAppError('REVIEW_NOT_FOUND', `Dokumen evaluasi #${id} tidak ditemukan`))
+            }
+            const cur = this.reviewsState[idx]!
+            const updated: ReviewDocument = {
+                ...cur,
+                periodType: payload.periodType ?? cur.periodType,
+                periodStart: payload.periodStart !== undefined ? payload.periodStart : cur.periodStart,
+                periodEnd: payload.periodEnd !== undefined ? payload.periodEnd : cur.periodEnd,
+                title: payload.title !== undefined ? payload.title.trim() || 'Evaluasi Tanpa Judul' : cur.title,
+                contentMd: payload.contentMd ?? cur.contentMd,
+                tags: payload.tags ?? cur.tags,
+                updatedAt: Date.now(),
+            }
+            this.reviewsState[idx] = updated
+            return ok(updated)
+        },
+
+        delete: async (id: number): Promise<AppResult<void>> => {
+            const idx = this.reviewsState.findIndex((d) => d.id === id)
+            if (idx === -1) {
+                return err(createAppError('REVIEW_NOT_FOUND', `Dokumen evaluasi #${id} tidak ditemukan`))
+            }
+            this.reviewsState.splice(idx, 1)
+            return ok(undefined)
+        },
+
+        exportDocument: async (
+            id: number,
+            format: ReviewDocumentExportFormat,
+            _options?: ReviewDocumentExportOptions
+        ): Promise<AppResult<string>> => {
+            return ok(`/mock/path/review-${id}.${format === 'pdf' ? 'html' : format}`)
         },
     }
 
@@ -881,14 +982,21 @@ export class InMemoryMockAdapter implements IpcClient {
         },
 
         saveConfig: async (payload: AiConfigPayload): Promise<AppResult<void>> => {
+            const trimmedKey = payload.apiKey.trim()
+            if (!trimmedKey && !this.aiConfigState.configured) {
+                return err(
+                    createAppError('AI_CONFIG_SAVE_FAILED', 'API key wajib diisi untuk konfigurasi pertama.')
+                )
+            }
             this.aiConfigState = {
                 configured: true,
                 model: payload.model,
-                baseUrl: payload.baseUrl ?? null,
-                keyHint:
-                    payload.apiKey.length > 6
-                        ? `${payload.apiKey.slice(0, 3)}...${payload.apiKey.slice(-3)}`
-                        : '***',
+                baseUrl: payload.baseUrl ?? this.aiConfigState.baseUrl ?? null,
+                keyHint: trimmedKey
+                    ? trimmedKey.length > 6
+                        ? `${trimmedKey.slice(0, 3)}...${trimmedKey.slice(-3)}`
+                        : '***'
+                    : this.aiConfigState.keyHint,
             }
             return ok(undefined)
         },
@@ -903,8 +1011,25 @@ export class InMemoryMockAdapter implements IpcClient {
             return ok(undefined)
         },
 
+        testConnection: async (
+            payload?: AiConfigPayload
+        ): Promise<AppResult<AiConnectionTestResult>> => {
+            const hasKey = Boolean(payload?.apiKey.trim()) || this.aiConfigState.configured
+            if (!hasKey) {
+                return err(createAppError('AI_TEST_CONNECTION_FAILED', 'API key AI belum dikonfigurasi.'))
+            }
+            const model = payload?.model?.trim() || this.aiConfigState.model || 'gpt-4o'
+            return ok({
+                ok: true,
+                latencyMs: 42,
+                model,
+                message: `Koneksi berhasil ke ${model} (42 ms)`,
+            })
+        },
+
         analyzeJournal: async (
-            _filter?: TradeFilterPayload
+            _filter?: TradeFilterPayload,
+            _options?: AnalyzeJournalOptions
         ): Promise<AppResult<JournalAnalysisResult>> => {
             return ok({
                 summary: 'Analisis mock AI: Pola eksekusi konsisten dengan disiplin risiko baik.',

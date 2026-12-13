@@ -23,7 +23,7 @@ import { cn } from '../lib/utils'
  * 5. Cadangan & Sistem (Local Snapshot + Status Sistem)
  */
 
-type SettingsTabId = 'appearance' | 'connections' | 'share' | 'journal' | 'system'
+export type SettingsTabId = 'appearance' | 'connections' | 'share' | 'journal' | 'system'
 
 const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; labelKey: TranslationKey }> = [
     { id: 'appearance', labelKey: 'settings.tab.appearance' },
@@ -37,6 +37,7 @@ interface SettingsProps {
     theme: Theme
     colorblindSafe: boolean
     isDark: boolean
+    initialTab?: SettingsTabId
     onThemeChange: (theme: Theme) => void
     onColorblindChange: (value: boolean) => void
     dbPath: string
@@ -48,6 +49,7 @@ export function Settings({
     theme,
     colorblindSafe,
     isDark,
+    initialTab,
     onThemeChange,
     onColorblindChange,
     dbPath,
@@ -55,7 +57,13 @@ export function Settings({
     onDataChanged
 }: SettingsProps): React.JSX.Element {
     const { locale, setLocale, t } = useI18n()
-    const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance')
+    const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? 'appearance')
+
+    useEffect(() => {
+        if (initialTab) {
+            setActiveTab(initialTab)
+        }
+    }, [initialTab])
     const [template, setTemplate] = useState('')
     const [savingTemplate, setSavingTemplate] = useState(false)
     const [templateSaved, setTemplateSaved] = useState(false)

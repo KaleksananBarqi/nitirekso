@@ -1,3 +1,5 @@
+pub mod document;
+
 use crate::models::{TradeDetail, TradeFilter};
 use crate::db::repositories::trades::list_trades;
 use rusqlite::Connection;
@@ -39,37 +41,101 @@ fn csv_escape(val: &str) -> String {
     }
 }
 
+fn sanitize_file_label(raw: &str) -> String {
+    let mut out = String::new();
+    let mut last_dash = false;
+    for ch in raw.trim().chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+            out.push(ch);
+            last_dash = false;
+        } else if !last_dash && !out.is_empty() {
+            out.push('-');
+            last_dash = true;
+        }
+        if out.len() >= 64 {
+            break;
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+pub fn build_export_filename(format: &str, file_label: Option<&str>, now_secs: u64) -> String {
+    let ext = match format {
+        "csv" => "csv",
+        "json" => "json",
+        "pdf" | "html" => "html",
+        _ => "txt",
+    };
+
+    if let Some(label) = file_label.map(sanitize_file_label).filter(|s| !s.is_empty()) {
+        format!("nitirekso-trades-{}.{}", label, ext)
+    } else {
+        format!("trading-journal-{}.{}", now_secs, ext)
+    }
+}
+
 pub fn to_csv(trades: &[TradeDetail]) -> String {
+    to_csv_with_options(trades, false)
+}
+
+pub fn to_csv_with_options(trades: &[TradeDetail], hide_usd: bool) -> String {
     let bom = "\u{FEFF}";
-    let headers = [
-        "ID",
-        "Exchange",
-        "Symbol",
-        "Direction",
-        "Entry Price",
-        "Exit Price",
-        "Entry Time",
-        "Exit Time",
-        "Size",
-        "Leverage",
-        "Margin Mode",
-        "Realized PnL",
-        "Fee Open",
-        "Fee Close",
-        "Funding Fee",
-        "Setup Tag",
-        "Emotion Tag",
-        "Execution Grade",
-        "Tags",
-        "Planned Stop",
-        "Planned Target",
-        "Risk Amount",
-        "Planned RR",
-        "R Multiple",
-        "Pre-Trade Thesis",
-        "Post-Trade Review",
-        "Screenshot",
-    ];
+    let headers: Vec<&str> = if hide_usd {
+        vec![
+            "ID",
+            "Exchange",
+            "Symbol",
+            "Direction",
+            "Entry Price",
+            "Exit Price",
+            "Entry Time",
+            "Exit Time",
+            "Leverage",
+            "Margin Mode",
+            "Outcome",
+            "Setup Tag",
+            "Emotion Tag",
+            "Execution Grade",
+            "Tags",
+            "Planned Stop",
+            "Planned Target",
+            "Planned RR",
+            "R Multiple",
+            "Pre-Trade Thesis",
+            "Post-Trade Review",
+            "Screenshot",
+        ]
+    } else {
+        vec![
+            "ID",
+            "Exchange",
+            "Symbol",
+            "Direction",
+            "Entry Price",
+            "Exit Price",
+            "Entry Time",
+            "Exit Time",
+            "Size",
+            "Leverage",
+            "Margin Mode",
+            "Realized PnL",
+            "Fee Open",
+            "Fee Close",
+            "Funding Fee",
+            "Setup Tag",
+            "Emotion Tag",
+            "Execution Grade",
+            "Tags",
+            "Planned Stop",
+            "Planned Target",
+            "Risk Amount",
+            "Planned RR",
+            "R Multiple",
+            "Pre-Trade Thesis",
+            "Post-Trade Review",
+            "Screenshot",
+        ]
+    };
 
     let mut rows = vec![headers.join(",")];
 
@@ -85,35 +151,69 @@ pub fn to_csv(trades: &[TradeDetail]) -> String {
             .collect::<Vec<_>>()
             .join("; ");
 
-        let row_values = [
-            t.id.to_string(),
-            t.exchange.clone(),
-            t.symbol.clone(),
-            t.direction.clone(),
-            t.entry_price.to_string(),
-            t.exit_price.to_string(),
-            format_date_time(t.entry_time),
-            format_date_time(t.exit_time),
-            t.size.to_string(),
-            t.leverage.to_string(),
-            t.margin_mode.clone().unwrap_or_default(),
-            t.realized_pnl.to_string(),
-            t.fee_open.to_string(),
-            t.fee_close.to_string(),
-            t.funding_fee.to_string(),
-            j.and_then(|x| x.setup_tag.clone()).unwrap_or_default(),
-            j.and_then(|x| x.emotion_tag.clone()).unwrap_or_default(),
-            j.and_then(|x| x.execution_grade.clone()).unwrap_or_default(),
-            tags_str,
-            pr.and_then(|x| x.planned_stop).map(|v| v.to_string()).unwrap_or_default(),
-            pr.and_then(|x| x.planned_target).map(|v| v.to_string()).unwrap_or_default(),
-            pr.and_then(|x| x.risk_amount).map(|v| v.to_string()).unwrap_or_default(),
-            pr.and_then(|x| x.planned_rr).map(|v| v.to_string()).unwrap_or_default(),
-            d.r_multiple.map(|v| format!("{:.2}R", v)).unwrap_or_default(),
-            j.and_then(|x| x.pre_trade_thesis.clone()).unwrap_or_default(),
-            j.and_then(|x| x.post_trade_review.clone()).unwrap_or_default(),
-            j.and_then(|x| x.screenshot_path.clone()).unwrap_or_default(),
-        ];
+        let row_values: Vec<String> = if hide_usd {
+            let outcome = if t.realized_pnl > 0.0 {
+                "Profit"
+            } else if t.realized_pnl < 0.0 {
+                "Loss"
+            } else {
+                "BreakEven"
+            };
+            vec![
+                t.id.to_string(),
+                t.exchange.clone(),
+                t.symbol.clone(),
+                t.direction.clone(),
+                t.entry_price.to_string(),
+                t.exit_price.to_string(),
+                format_date_time(t.entry_time),
+                format_date_time(t.exit_time),
+                t.leverage.to_string(),
+                t.margin_mode.clone().unwrap_or_default(),
+                outcome.to_string(),
+                j.and_then(|x| x.setup_tag.clone()).unwrap_or_default(),
+                j.and_then(|x| x.emotion_tag.clone()).unwrap_or_default(),
+                j.and_then(|x| x.execution_grade.clone()).unwrap_or_default(),
+                tags_str,
+                pr.and_then(|x| x.planned_stop).map(|v| v.to_string()).unwrap_or_default(),
+                pr.and_then(|x| x.planned_target).map(|v| v.to_string()).unwrap_or_default(),
+                pr.and_then(|x| x.planned_rr).map(|v| v.to_string()).unwrap_or_default(),
+                d.r_multiple.map(|v| format!("{:.2}R", v)).unwrap_or_default(),
+                j.and_then(|x| x.pre_trade_thesis.clone()).unwrap_or_default(),
+                j.and_then(|x| x.post_trade_review.clone()).unwrap_or_default(),
+                j.and_then(|x| x.screenshot_path.clone()).unwrap_or_default(),
+            ]
+        } else {
+            vec![
+                t.id.to_string(),
+                t.exchange.clone(),
+                t.symbol.clone(),
+                t.direction.clone(),
+                t.entry_price.to_string(),
+                t.exit_price.to_string(),
+                format_date_time(t.entry_time),
+                format_date_time(t.exit_time),
+                t.size.to_string(),
+                t.leverage.to_string(),
+                t.margin_mode.clone().unwrap_or_default(),
+                t.realized_pnl.to_string(),
+                t.fee_open.to_string(),
+                t.fee_close.to_string(),
+                t.funding_fee.to_string(),
+                j.and_then(|x| x.setup_tag.clone()).unwrap_or_default(),
+                j.and_then(|x| x.emotion_tag.clone()).unwrap_or_default(),
+                j.and_then(|x| x.execution_grade.clone()).unwrap_or_default(),
+                tags_str,
+                pr.and_then(|x| x.planned_stop).map(|v| v.to_string()).unwrap_or_default(),
+                pr.and_then(|x| x.planned_target).map(|v| v.to_string()).unwrap_or_default(),
+                pr.and_then(|x| x.risk_amount).map(|v| v.to_string()).unwrap_or_default(),
+                pr.and_then(|x| x.planned_rr).map(|v| v.to_string()).unwrap_or_default(),
+                d.r_multiple.map(|v| format!("{:.2}R", v)).unwrap_or_default(),
+                j.and_then(|x| x.pre_trade_thesis.clone()).unwrap_or_default(),
+                j.and_then(|x| x.post_trade_review.clone()).unwrap_or_default(),
+                j.and_then(|x| x.screenshot_path.clone()).unwrap_or_default(),
+            ]
+        };
 
         let escaped_row: Vec<String> = row_values.iter().map(|s| csv_escape(s)).collect();
         rows.push(escaped_row.join(","));
@@ -134,17 +234,27 @@ fn escape_html(s: &str) -> String {
 }
 
 pub fn to_html_report(trades: &[TradeDetail]) -> String {
+    to_html_report_with_options(trades, false)
+}
+
+pub fn to_html_report_with_options(trades: &[TradeDetail], hide_usd: bool) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as i64;
 
     let mut total_pnl = 0.0;
+    let mut total_r = 0.0;
+    let mut r_count = 0usize;
     let mut table_rows = String::new();
 
     for d in trades {
         let t = &d.trade;
         total_pnl += t.realized_pnl;
+        if let Some(r) = d.r_multiple {
+            total_r += r;
+            r_count += 1;
+        }
         let j = d.journal.as_ref();
         let tags_str = d
             .tags
@@ -155,13 +265,24 @@ pub fn to_html_report(trades: &[TradeDetail]) -> String {
 
         let pnl_color = if t.realized_pnl >= 0.0 { "#16a34a" } else { "#dc2626" };
         let r_str = d.r_multiple.map(|r| format!("{:.2}R", r)).unwrap_or_else(|| "-".to_string());
+        let pnl_cell = if hide_usd {
+            if t.realized_pnl > 0.0 {
+                "Profit".to_string()
+            } else if t.realized_pnl < 0.0 {
+                "Loss".to_string()
+            } else {
+                "Impas".to_string()
+            }
+        } else {
+            format!("${:.2}", t.realized_pnl)
+        };
 
         table_rows.push_str(&format!(
             "<tr>\
                 <td>{}</td>\
                 <td><strong>{}</strong></td>\
                 <td>{}</td>\
-                <td style=\"color: {}; font-weight: bold; text-align: right;\">${:.2}</td>\
+                <td style=\"color: {}; font-weight: bold; text-align: right;\">{}</td>\
                 <td style=\"text-align: right;\">{}</td>\
                 <td>{}</td>\
                 <td>{}</td>\
@@ -173,7 +294,7 @@ pub fn to_html_report(trades: &[TradeDetail]) -> String {
             escape_html(&t.symbol),
             escape_html(&t.direction),
             pnl_color,
-            t.realized_pnl,
+            pnl_cell,
             r_str,
             escape_html(&j.and_then(|x| x.setup_tag.clone()).unwrap_or_default()),
             escape_html(&j.and_then(|x| x.emotion_tag.clone()).unwrap_or_default()),
@@ -183,7 +304,25 @@ pub fn to_html_report(trades: &[TradeDetail]) -> String {
         ));
     }
 
-    let summary_color = if total_pnl >= 0.0 { "#16a34a" } else { "#dc2626" };
+    let summary_color = if hide_usd {
+        if total_r >= 0.0 { "#16a34a" } else { "#dc2626" }
+    } else if total_pnl >= 0.0 {
+        "#16a34a"
+    } else {
+        "#dc2626"
+    };
+    let pnl_col_header = if hide_usd { "Hasil" } else { "Realized PnL" };
+    let summary_html = if hide_usd {
+        format!(
+            "Total R-Multiple ({} trade R valid): <span style=\"color: {};\">{:+.2}R</span> (Mode Privasi: nominal USD disembunyikan)",
+            r_count, summary_color, total_r
+        )
+    } else {
+        format!(
+            "Total Net P&amp;L: <span style=\"color: {};\">${:.2}</span>",
+            summary_color, total_pnl
+        )
+    };
 
     format!(
         r#"<!DOCTYPE html>
@@ -210,7 +349,7 @@ pub fn to_html_report(trades: &[TradeDetail]) -> String {
                 <th>Waktu Exit</th>
                 <th>Simbol</th>
                 <th>Posisi</th>
-                <th style="text-align: right;">Realized PnL</th>
+                <th style="text-align: right;">{}</th>
                 <th style="text-align: right;">R-Multiple</th>
                 <th>Setup</th>
                 <th>Emosi</th>
@@ -224,15 +363,15 @@ pub fn to_html_report(trades: &[TradeDetail]) -> String {
         </tbody>
     </table>
     <div class="summary">
-        Total Net P&L: <span style="color: {};">${:.2}</span>
+        {}
     </div>
 </body>
 </html>"#,
         trades.len(),
         format_date_time(now),
+        pnl_col_header,
         table_rows,
-        summary_color,
-        total_pnl
+        summary_html
     )
 }
 
@@ -241,30 +380,24 @@ pub fn export_journal_to_file(
     conn: &Connection,
     format: &str,
     filter: Option<&TradeFilter>,
+    hide_usd: bool,
+    file_label: Option<&str>,
 ) -> Result<String, String> {
     let default_filter = TradeFilter::default();
     let effective_filter = filter.unwrap_or(&default_filter);
     let trades = list_trades(conn, effective_filter)
         .map_err(|e| format!("Gagal mengambil data trade: {}", e))?;
 
-    let default_name = format!(
-        "trading-journal-{}.{}",
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs(),
-        match format {
-            "csv" => "csv",
-            "json" => "json",
-            "pdf" => "html", // File HTML dapat langsung dicetak ke PDF di browser apa pun
-            _ => "txt",
-        }
-    );
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let default_name = build_export_filename(format, file_label, now_secs);
 
     let (bytes, _mime): (Vec<u8>, &str) = match format {
-        "csv" => (to_csv(&trades).into_bytes(), "text/csv"),
+        "csv" => (to_csv_with_options(&trades, hide_usd).into_bytes(), "text/csv"),
         "json" => (to_json(&trades)?.into_bytes(), "application/json"),
-        "pdf" | "html" => (to_html_report(&trades).into_bytes(), "text/html"),
+        "pdf" | "html" => (to_html_report_with_options(&trades, hide_usd).into_bytes(), "text/html"),
         other => return Err(format!("Format ekspor '{}' tidak didukung.", other)),
     };
 
@@ -345,11 +478,82 @@ pub fn export_journal_to_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{PlannedRisk, Trade};
+
+    fn sample_trade() -> TradeDetail {
+        TradeDetail {
+            trade: Trade {
+                id: 7,
+                exchange: "bybit".to_string(),
+                external_id: None,
+                symbol: "BTCUSDT".to_string(),
+                direction: "long".to_string(),
+                entry_price: 90000.0,
+                exit_price: 92000.0,
+                entry_time: 1733529600000,
+                exit_time: 1733533200000,
+                size: 0.25,
+                leverage: 10.0,
+                margin_mode: Some("isolated".to_string()),
+                realized_pnl: 500.0,
+                pnl_source: "manual".to_string(),
+                fee_open: 4.5,
+                fee_close: 4.5,
+                fee_open_maker: None,
+                fee_close_maker: None,
+                funding_fee: 1.2,
+                created_at: 1733533200000,
+                updated_at: 1733533200000,
+            },
+            journal: None,
+            planned_risk: Some(PlannedRisk {
+                trade_id: 7,
+                planned_stop: Some(89000.0),
+                planned_target: Some(93000.0),
+                risk_amount: Some(250.0),
+                planned_rr: Some(3.0),
+            }),
+            checklist: vec![],
+            tags: vec![],
+            r_multiple: Some(2.0),
+        }
+    }
 
     #[test]
     fn test_csv_escape() {
         assert_eq!(csv_escape("normal"), "normal");
         assert_eq!(csv_escape("with,comma"), "\"with,comma\"");
         assert_eq!(csv_escape("with\"quote"), "\"with\"\"quote\"");
+    }
+
+    #[test]
+    fn test_to_csv_privacy_mode_hides_usd_columns() {
+        let trades = vec![sample_trade()];
+        let full_csv = to_csv_with_options(&trades, false);
+        assert!(full_csv.contains("Realized PnL"));
+        assert!(full_csv.contains("500"));
+        assert!(full_csv.contains("Risk Amount"));
+
+        let private_csv = to_csv_with_options(&trades, true);
+        assert!(!private_csv.contains("Realized PnL"));
+        assert!(!private_csv.contains("Fee Open"));
+        assert!(!private_csv.contains("Funding Fee"));
+        assert!(!private_csv.contains("Risk Amount"));
+        assert!(!private_csv.contains(",0.25,"));
+        assert!(private_csv.contains("Outcome"));
+        assert!(private_csv.contains("Profit"));
+        assert!(private_csv.contains("2.00R"));
+    }
+
+    #[test]
+    fn test_build_export_filename() {
+        assert_eq!(
+            build_export_filename("csv", Some("2026-12-07_2026-12-13"), 123),
+            "nitirekso-trades-2026-12-07_2026-12-13.csv"
+        );
+        assert_eq!(
+            build_export_filename("pdf", None, 999),
+            "trading-journal-999.html"
+        );
     }
 }

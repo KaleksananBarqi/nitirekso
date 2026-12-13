@@ -1850,7 +1850,7 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                 <div className="border-t border-border/40 px-4 py-2.5 bg-card/25">
                     <CaptionMakerPanel
                         tradeDetail={trade}
-                        showPnl={showPnl}
+                        showPnl={showPnl && !hidePnl}
                         traderHandle={traderHandle}
                         brandTitle={brandTitle}
                         selectedExchange={selectedExchange}
@@ -2090,7 +2090,7 @@ function SharePnlModalContent({ trade, onClose }: { trade: TradeDetail; onClose:
                                     customReview
                                 })
                                 const text = renderCaption('twitter-x', captionCtx, {
-                                    hidePnl: !showPnl
+                                    hidePnl: !showPnl || hidePnl
                                 })
                                 const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`
                                 if (window.api?.openExternalUrl) {

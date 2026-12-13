@@ -156,15 +156,31 @@ interface TradeEditorProps {
     detail: TradeDetail | null
     trades?: TradeDetail[]
     meta: TradeMeta | null
+    hidePnl?: boolean
     onSaved: () => Promise<void> | void
     onDataChanged?: () => Promise<void> | void
     onCancel: () => void
+}
+
+function MaskedFieldBox({ onReveal }: { onReveal: () => void }): React.JSX.Element {
+    return (
+        <button
+            type="button"
+            onClick={onReveal}
+            title="Klik untuk menampilkan dan mengedit nominal"
+            className="flex h-9 w-full items-center justify-between rounded-md border border-border bg-muted/40 px-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/70"
+        >
+            <span className="tabular font-mono">••••</span>
+            <span className="text-[10px] underline">Tampilkan</span>
+        </button>
+    )
 }
 
 export function TradeEditor({
     detail,
     trades = [],
     meta,
+    hidePnl = false,
     onSaved,
     onDataChanged,
     onCancel
@@ -174,14 +190,18 @@ export function TradeEditor({
     const [form, setForm] = useState<FormState>(() =>
         detail ? toFormState(detail) : emptyForm(Date.now(), checklistTemplate)
     )
+    const [revealNominal, setRevealNominal] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [copySource, setCopySource] = useState<TradeDetail | null>(null)
     const [copyBanner, setCopyBanner] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
+    const isNominalMasked = Boolean(hidePnl && !revealNominal)
+
     // Muat ulang form saat trade yang diedit berubah, ditambah defensive fetch detail penuh.
     useEffect(() => {
+        setRevealNominal(false)
         if (!detail) {
             setForm(emptyForm(Date.now(), checklistTemplate))
             setError(null)
@@ -457,7 +477,22 @@ export function TradeEditor({
                 <div className="flex flex-col gap-4">
                     {/* --- Data dari exchange / posisi --- */}
                     <Card>
-                        <CardHeader title="Data Posisi" description="Angka dari exchange atau hasil input manual" />
+                        <CardHeader
+                            title="Data Posisi"
+                            description="Angka dari exchange atau hasil input manual"
+                            action={
+                                hidePnl ? (
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="min-h-9 px-2.5 text-[11px]"
+                                        onClick={() => setRevealNominal((v) => !v)}
+                                    >
+                                        {revealNominal ? 'Samarkan Nominal' : 'Tampilkan untuk Edit'}
+                                    </Button>
+                                ) : undefined
+                            }
+                        />
                         <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 md:grid-cols-4">
                             <Field label="Exchange">
                                 <Select
@@ -524,7 +559,11 @@ export function TradeEditor({
                             </Field>
 
                             <Field label="Size" hint="Qty base asset">
-                                <NumberInput value={form.size} onValueChange={(v) => update('size', v)} />
+                                {isNominalMasked ? (
+                                    <MaskedFieldBox onReveal={() => setRevealNominal(true)} />
+                                ) : (
+                                    <NumberInput value={form.size} onValueChange={(v) => update('size', v)} />
+                                )}
                             </Field>
 
                             <Field label="Leverage">
@@ -548,19 +587,31 @@ export function TradeEditor({
                             </Field>
 
                             <Field label="Realized P&L" className="md:col-span-2">
-                                <NumberInput
-                                    value={form.realizedPnl}
-                                    onValueChange={(v) => update('realizedPnl', v)}
-                                    placeholder="0.00"
-                                />
+                                {isNominalMasked ? (
+                                    <MaskedFieldBox onReveal={() => setRevealNominal(true)} />
+                                ) : (
+                                    <NumberInput
+                                        value={form.realizedPnl}
+                                        onValueChange={(v) => update('realizedPnl', v)}
+                                        placeholder="0.00"
+                                    />
+                                )}
                             </Field>
 
                             <Field label="Fee Buka">
-                                <NumberInput value={form.feeOpen} onValueChange={(v) => update('feeOpen', v)} />
+                                {isNominalMasked ? (
+                                    <MaskedFieldBox onReveal={() => setRevealNominal(true)} />
+                                ) : (
+                                    <NumberInput value={form.feeOpen} onValueChange={(v) => update('feeOpen', v)} />
+                                )}
                             </Field>
 
                             <Field label="Fee Tutup">
-                                <NumberInput value={form.feeClose} onValueChange={(v) => update('feeClose', v)} />
+                                {isNominalMasked ? (
+                                    <MaskedFieldBox onReveal={() => setRevealNominal(true)} />
+                                ) : (
+                                    <NumberInput value={form.feeClose} onValueChange={(v) => update('feeClose', v)} />
+                                )}
                             </Field>
 
                             <Field
@@ -568,10 +619,14 @@ export function TradeEditor({
                                 hint="Total biaya funding selama posisi terbuka"
                                 className="md:col-span-2"
                             >
-                                <NumberInput
-                                    value={form.fundingFee}
-                                    onValueChange={(v) => update('fundingFee', v)}
-                                />
+                                {isNominalMasked ? (
+                                    <MaskedFieldBox onReveal={() => setRevealNominal(true)} />
+                                ) : (
+                                    <NumberInput
+                                        value={form.fundingFee}
+                                        onValueChange={(v) => update('fundingFee', v)}
+                                    />
+                                )}
                             </Field>
                         </div>
                     </Card>
@@ -630,7 +685,11 @@ export function TradeEditor({
                                         : 'Dasar perhitungan R'
                                 }
                             >
-                                <NumberInput value={form.riskAmount} onValueChange={(v) => update('riskAmount', v)} />
+                                {isNominalMasked ? (
+                                    <MaskedFieldBox onReveal={() => setRevealNominal(true)} />
+                                ) : (
+                                    <NumberInput value={form.riskAmount} onValueChange={(v) => update('riskAmount', v)} />
+                                )}
                             </Field>
                             <Field
                                 label="RR Rencana"

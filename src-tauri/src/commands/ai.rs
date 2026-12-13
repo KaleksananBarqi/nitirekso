@@ -1,6 +1,7 @@
 use crate::ai::{
-    delete_ai_config as ai_delete, execute_analysis, get_ai_config as ai_get,
-    prepare_analysis, save_ai_config as ai_save, AiConfigPayload, AiConfigStatus,
+    delete_ai_config as ai_delete, execute_analysis, execute_connection_test,
+    get_ai_config as ai_get, prepare_analysis, prepare_connection_test, save_ai_config as ai_save,
+    AiConfigPayload, AiConfigStatus, AiConnectionTestResult, AnalyzeJournalOptions,
     JournalAnalysisResult,
 };
 use crate::credentials::make_key_hint;
@@ -26,13 +27,15 @@ pub fn save_ai_config(
     match ai_save(&conn, &payload) {
         Ok(_) => {
             let trimmed = payload.api_key.trim();
-            let hint = make_key_hint(trimmed);
-            let _ = vault.emit_credential_if_connected(
-                &conn,
-                "ai_openai",
-                Some(trimmed.as_bytes()),
-                Some(&hint),
-            );
+            if !trimmed.is_empty() {
+                let hint = make_key_hint(trimmed);
+                let _ = vault.emit_credential_if_connected(
+                    &conn,
+                    "ai_openai",
+                    Some(trimmed.as_bytes()),
+                    Some(&hint),
+                );
+            }
             if !payload.model.trim().is_empty() {
                 let _ = vault.emit_setting_if_connected(
                     &conn,
@@ -71,13 +74,33 @@ pub fn delete_ai_config(
 }
 
 #[tauri::command]
+pub async fn test_ai_connection(
+    db: State<'_, DbState>,
+    payload: Option<AiConfigPayload>,
+) -> Result<MutationResult<AiConnectionTestResult>, ()> {
+    let (api_key, model, base_url) = {
+        let conn = db.conn.lock().unwrap();
+        match prepare_connection_test(&conn, payload.as_ref()) {
+            Ok(tuple) => tuple,
+            Err(e) => return Ok(MutationResult::fail(e)),
+        }
+    };
+
+    match execute_connection_test(api_key, model, base_url).await {
+        Ok(res) => Ok(MutationResult::success(res)),
+        Err(err) => Ok(MutationResult::fail(err)),
+    }
+}
+
+#[tauri::command]
 pub async fn analyze_journal(
     db: State<'_, DbState>,
     filter: Option<TradeFilter>,
+    options: Option<AnalyzeJournalOptions>,
 ) -> Result<MutationResult<JournalAnalysisResult>, ()> {
     let ctx = {
         let conn = db.conn.lock().unwrap();
-        match prepare_analysis(&conn, filter.as_ref()) {
+        match prepare_analysis(&conn, filter.as_ref(), options) {
             Ok(c) => c,
             Err(e) => return Ok(MutationResult::fail(e)),
         }

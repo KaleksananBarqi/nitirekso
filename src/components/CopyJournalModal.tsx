@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TradeDetail } from '@shared/domain'
 import { Badge, Button, ErrorNote, TextInput } from './ui'
+import { PnlValue } from './PnlValue'
+import { useHidePnl } from '../hooks/useHidePnl'
 import { formatDateTime, formatPnl, formatPrice, pnlColorClass } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
@@ -103,6 +105,7 @@ export function CopyJournalModal({
     onCopied,
 }: CopyJournalModalProps): React.JSX.Element | null {
     const { t } = useI18n()
+    const { hidePnl } = useHidePnl()
     const [query, setQuery] = useState('')
     const [selectedIds, setSelectedIds] = useState<number[]>([])
     const [confirmingOverwrite, setConfirmingOverwrite] = useState(false)
@@ -334,14 +337,14 @@ export function CopyJournalModal({
                                                         </Badge>
                                                     )}
                                                 </div>
-                                                <span
+                                                <PnlValue
+                                                    value={formatPnl(item.trade.realizedPnl)}
+                                                    hide={hidePnl}
                                                     className={cn(
                                                         'tabular text-xs font-semibold',
                                                         pnlColorClass(item.trade.realizedPnl)
                                                     )}
-                                                >
-                                                    {formatPnl(item.trade.realizedPnl)}
-                                                </span>
+                                                />
                                             </div>
                                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                                                 <span className="tabular">

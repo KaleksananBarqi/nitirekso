@@ -19,7 +19,7 @@ pub mod video;
 
 use commands::{
     ai::*, app_utils::*, backup::*, balances::*, credentials::*, export::*, health::*, logging::*,
-    media::*, screenshots::*, settings::*, sync::*, trades::*, vault::*, video::*,
+    media::*, reviews::*, screenshots::*, settings::*, sync::*, trades::*, vault::*, video::*,
 };
 use db::{get_db_path, initialize_db, DbState};
 use std::sync::Mutex;
@@ -128,8 +128,15 @@ pub fn run() {
             get_ai_config,
             save_ai_config,
             delete_ai_config,
+            test_ai_connection,
             analyze_journal,
             export_journal,
+            list_review_documents,
+            get_review_document,
+            create_review_document,
+            update_review_document,
+            delete_review_document,
+            export_review_document,
             upload_screenshot,
             get_screenshot,
             get_logs,

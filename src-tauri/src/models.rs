@@ -167,6 +167,51 @@ pub struct TradeMeta {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReviewDocument {
+    pub id: i64,
+    pub uuid: String,
+    pub period_type: String,
+    pub period_start: Option<i64>,
+    pub period_end: Option<i64>,
+    pub title: String,
+    pub content_md: String,
+    pub tags: Vec<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateReviewDocumentPayload {
+    pub period_type: String,
+    pub period_start: Option<i64>,
+    pub period_end: Option<i64>,
+    pub title: String,
+    pub content_md: String,
+    pub tags: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateReviewDocumentPayload {
+    pub period_type: Option<String>,
+    pub period_start: Option<Option<i64>>,
+    pub period_end: Option<Option<i64>>,
+    pub title: Option<String>,
+    pub content_md: Option<String>,
+    pub tags: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewDocumentExportOptions {
+    pub include_summary: Option<bool>,
+    pub hide_usd: Option<bool>,
+    pub period_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AccountBalance {
     pub exchange: String,
     pub asset: String,

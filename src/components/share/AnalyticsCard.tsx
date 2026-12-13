@@ -154,15 +154,43 @@ export function AnalyticsCard({
                 {/* Hero Stat Box */}
                 <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 flex items-center justify-between">
                     <div>
-                        <span className="text-[11px] font-normal text-white/60">{t('share.card.totalNetProfit')}</span>
-                        <div
-                            className="text-xl font-bold tabular-nums mt-0.5"
-                            style={{ color: isProfit ? '#34d399' : '#fb7185', fontFamily: SHARE_FONT_MONO }}
-                        >
-                            {hideNominal || hidePnl
-                                ? (isProfit ? '+••••' : '-••••')
-                                : `${isProfit ? '+' : ''}${formatPnl(summary.netPnlTotal)} USDT`}
-                        </div>
+                        {hideNominal || hidePnl ? (
+                            <>
+                                <span className="text-[11px] font-normal text-white/60">
+                                    {summary.totalR !== null ? 'Total R-Multiple' : 'Profit Factor'}
+                                </span>
+                                <div
+                                    className="text-xl font-bold tabular-nums mt-0.5"
+                                    style={{
+                                        color:
+                                            summary.totalR !== null
+                                                ? summary.totalR >= 0
+                                                    ? '#34d399'
+                                                    : '#fb7185'
+                                                : isProfit
+                                                  ? '#34d399'
+                                                  : '#fb7185',
+                                        fontFamily: SHARE_FONT_MONO
+                                    }}
+                                >
+                                    {summary.totalR !== null
+                                        ? `${summary.totalR >= 0 ? '+' : ''}${summary.totalR.toFixed(2)} R`
+                                        : Number.isFinite(summary.profitFactor)
+                                          ? formatRatio(summary.profitFactor)
+                                          : '∞'}
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <span className="text-[11px] font-normal text-white/60">{t('share.card.totalNetProfit')}</span>
+                                <div
+                                    className="text-xl font-bold tabular-nums mt-0.5"
+                                    style={{ color: isProfit ? '#34d399' : '#fb7185', fontFamily: SHARE_FONT_MONO }}
+                                >
+                                    {`${isProfit ? '+' : ''}${formatPnl(summary.netPnlTotal)} USDT`}
+                                </div>
+                            </>
+                        )}
                     </div>
                     <div
                         className="rounded-lg px-3 py-1.5 text-center border"
@@ -228,7 +256,7 @@ export function AnalyticsCard({
                         <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
                             {summary.expectancyR !== null
                                 ? `${summary.expectancyR >= 0 ? '+' : ''}${summary.expectancyR.toFixed(2)} R`
-                                : (hideNominal || hidePnl ? '••••' : (summary.expectancy !== null ? `${formatPnl(summary.expectancy)} USDT` : '-'))}
+                                : (hideNominal || hidePnl ? '-' : (summary.expectancy !== null ? `${formatPnl(summary.expectancy)} USDT` : '-'))}
                         </span>
                     </div>
                     <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
@@ -241,16 +269,37 @@ export function AnalyticsCard({
                         <span className="text-[9px] text-white/55 block">Max Streak</span>
                         <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>{summary.maxConsecutiveWins}W / {summary.maxConsecutiveLosses}L</span>
                     </div>
-                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
-                        <span className="text-[9px] text-white/55 block">Max Drawdown</span>
-                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
-                            {hideNominal || hidePnl ? '••••' : `${formatPnl(drawdown.maxDrawdown)} USDT`}
-                        </span>
-                    </div>
-                    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
-                        <span className="text-[9px] text-white/55 block">Avg Win / Loss</span>
-                        <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>{hideNominal || hidePnl ? '•••• / ••••' : `${formatPnl(summary.avgWin || 0)} / ${formatPnl(summary.avgLoss || 0)}`}</span>
-                    </div>
+                    {hideNominal || hidePnl ? (
+                        <>
+                            <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                                <span className="text-[9px] text-white/55 block">R Valid</span>
+                                <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                    {summary.tradesWithR} / {summary.totalTrades}
+                                </span>
+                            </div>
+                            <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                                <span className="text-[9px] text-white/55 block">Win / Loss</span>
+                                <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                    {summary.wins}W / {summary.losses}L
+                                </span>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                                <span className="text-[9px] text-white/55 block">Max Drawdown</span>
+                                <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                    {`${formatPnl(drawdown.maxDrawdown)} USDT`}
+                                </span>
+                            </div>
+                            <div className="rounded-lg border border-white/8 bg-white/[0.03] p-1.5">
+                                <span className="text-[9px] text-white/55 block">Avg Win / Loss</span>
+                                <span className="text-[11px] font-semibold text-white tabular-nums" style={{ fontFamily: SHARE_FONT_MONO }}>
+                                    {`${formatPnl(summary.avgWin || 0)} / ${formatPnl(summary.avgLoss || 0)}`}
+                                </span>
+                            </div>
+                        </>
+                    )}
                 </div>
 
                 {/* Catatan Trader Kustom (jika ada, tanpa italic slop) */}

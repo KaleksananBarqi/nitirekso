@@ -11,17 +11,21 @@ import type {
     AccountBalance,
     AiConfigPayload,
     AiConfigStatus,
+    AiConnectionTestResult,
+    AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
     BackupRestoreResult,
     BackupRunResult,
     BackupStatusPayload,
     BtcKlinePoint,
+    CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
     DeviceSyncConnectPayload,
     DeviceSyncRunResult,
     DeviceSyncStatusPayload,
+    ExportJournalOptions,
     InstallEnvironment,
     InstallKind,
     JournalAnalysisResult,
@@ -34,6 +38,10 @@ import type {
     MediaUploadPayload,
     MutationResult,
     ReleaseMetadataResult,
+    ReviewDocument,
+    ReviewDocumentExportFormat,
+    ReviewDocumentExportOptions,
+    ReviewPeriodType,
     ScreenshotUploadPayload,
     SettingsPayload,
     SyncableExchange,
@@ -45,6 +53,7 @@ import type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
 import {
     createAppError,
@@ -57,6 +66,7 @@ import {
     type DeviceSyncClient,
     type IpcClient,
     type MediaClient,
+    type ReviewsClient,
     type SettingsClient,
     type SyncClient,
     type SystemClient,
@@ -172,12 +182,79 @@ export class NativeTauriAdapter implements IpcClient {
 
         exportJournal: async (
             format: 'csv' | 'json' | 'pdf',
-            filter?: TradeFilterPayload
+            filter?: TradeFilterPayload,
+            options?: ExportJournalOptions
         ): Promise<AppResult<string>> => {
             return await invokeMutation<string>(
                 'export_journal',
-                { format, filter },
+                {
+                    format,
+                    filter,
+                    hideUsd: options?.hideUsd,
+                    fileLabel: options?.fileLabel,
+                },
                 'EXPORT_JOURNAL_FAILED'
+            )
+        },
+    }
+
+    // -----------------------------------------------------------------------
+    // Domain Reviews (Dokumen Evaluasi Berkala)
+    // -----------------------------------------------------------------------
+
+    public readonly reviews: ReviewsClient = {
+        list: async (periodType?: ReviewPeriodType | 'all'): Promise<AppResult<ReviewDocument[]>> => {
+            return await invokeDirect<ReviewDocument[]>(
+                'list_review_documents',
+                { periodType: periodType === 'all' ? undefined : periodType },
+                'REVIEW_LIST_ERROR'
+            )
+        },
+
+        get: async (id: number): Promise<AppResult<ReviewDocument | null>> => {
+            return await invokeDirect<ReviewDocument | null>(
+                'get_review_document',
+                { id },
+                'REVIEW_GET_ERROR'
+            )
+        },
+
+        create: async (payload: CreateReviewDocumentPayload): Promise<AppResult<ReviewDocument>> => {
+            return await invokeMutation<ReviewDocument>(
+                'create_review_document',
+                { payload },
+                'REVIEW_CREATE_FAILED'
+            )
+        },
+
+        update: async (
+            id: number,
+            payload: UpdateReviewDocumentPayload
+        ): Promise<AppResult<ReviewDocument>> => {
+            return await invokeMutation<ReviewDocument>(
+                'update_review_document',
+                { id, payload },
+                'REVIEW_UPDATE_FAILED'
+            )
+        },
+
+        delete: async (id: number): Promise<AppResult<void>> => {
+            return await invokeMutation<void>(
+                'delete_review_document',
+                { id },
+                'REVIEW_DELETE_FAILED'
+            )
+        },
+
+        exportDocument: async (
+            id: number,
+            format: ReviewDocumentExportFormat,
+            options?: ReviewDocumentExportOptions
+        ): Promise<AppResult<string>> => {
+            return await invokeMutation<string>(
+                'export_review_document',
+                { id, format, options },
+                'REVIEW_EXPORT_FAILED'
             )
         },
     }
@@ -595,12 +672,23 @@ export class NativeTauriAdapter implements IpcClient {
             )
         },
 
+        testConnection: async (
+            payload?: AiConfigPayload
+        ): Promise<AppResult<AiConnectionTestResult>> => {
+            return await invokeMutation<AiConnectionTestResult>(
+                'test_ai_connection',
+                { payload },
+                'AI_TEST_CONNECTION_FAILED'
+            )
+        },
+
         analyzeJournal: async (
-            filter?: TradeFilterPayload
+            filter?: TradeFilterPayload,
+            options?: AnalyzeJournalOptions
         ): Promise<AppResult<JournalAnalysisResult>> => {
             return await invokeMutation<JournalAnalysisResult>(
                 'analyze_journal',
-                { filter },
+                { filter, options },
                 'AI_ANALYZE_JOURNAL_FAILED'
             )
         },

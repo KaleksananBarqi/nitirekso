@@ -8,19 +8,24 @@
 
 import type {
     AccountBalance,
+    AiAnalysisFocus,
     AiConfigPayload,
     AiConfigStatus,
+    AiConnectionTestResult,
+    AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
     BackupRestoreResult,
     BackupRunResult,
     BackupStatusPayload,
     BtcKlinePoint,
+    CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
     DeviceSyncConnectPayload,
     DeviceSyncRunResult,
     DeviceSyncStatusPayload,
+    ExportJournalOptions,
     InstallEnvironment,
     InstallKind,
     JournalAnalysisResult,
@@ -32,6 +37,10 @@ import type {
     MediaSaveMode,
     MediaUploadPayload,
     ReleaseMetadataResult,
+    ReviewDocument,
+    ReviewDocumentExportFormat,
+    ReviewDocumentExportOptions,
+    ReviewPeriodType,
     ScreenshotUploadPayload,
     SettingsPayload,
     SyncableExchange,
@@ -43,24 +52,30 @@ import type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
 
 // Re-export tipe domain agar konsumen IpcClient dapat mengakses seluruh tipe yang dibutuhkan
 export type {
     AccountBalance,
+    AiAnalysisFocus,
     AiConfigPayload,
     AiConfigStatus,
+    AiConnectionTestResult,
+    AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
     BackupRestoreResult,
     BackupRunResult,
     BackupStatusPayload,
     BtcKlinePoint,
+    CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
     DeviceSyncConnectPayload,
     DeviceSyncRunResult,
     DeviceSyncStatusPayload,
+    ExportJournalOptions,
     InstallEnvironment,
     InstallKind,
     JournalAnalysisResult,
@@ -72,6 +87,10 @@ export type {
     MediaSaveMode,
     MediaUploadPayload,
     ReleaseMetadataResult,
+    ReviewDocument,
+    ReviewDocumentExportFormat,
+    ReviewDocumentExportOptions,
+    ReviewPeriodType,
     ScreenshotUploadPayload,
     SettingsPayload,
     SyncableExchange,
@@ -83,6 +102,7 @@ export type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateReviewDocumentPayload,
 }
 
 /**
@@ -179,7 +199,11 @@ export interface TradesClient {
     /** Mengambil ringkasan metadata trade (simbol, tag setup, checklist template). */
     getMeta(): Promise<AppResult<TradeMeta>>
     /** Ekspor data jurnal ke format CSV, JSON, atau PDF. Mengembalikan path berkas atau data ekspor. */
-    exportJournal(format: 'csv' | 'json' | 'pdf', filter?: TradeFilterPayload): Promise<AppResult<string>>
+    exportJournal(
+        format: 'csv' | 'json' | 'pdf',
+        filter?: TradeFilterPayload,
+        options?: ExportJournalOptions
+    ): Promise<AppResult<string>>
 }
 
 /**
@@ -295,8 +319,13 @@ export interface AiClient {
     saveConfig(payload: AiConfigPayload): Promise<AppResult<void>>
     /** Menghapus konfigurasi AI. */
     deleteConfig(): Promise<AppResult<void>>
+    /** Menguji koneksi ke endpoint AI. */
+    testConnection(payload?: AiConfigPayload): Promise<AppResult<AiConnectionTestResult>>
     /** Menganalisis jurnal trading yang memenuhi kriteria filter. */
-    analyzeJournal(filter?: TradeFilterPayload): Promise<AppResult<JournalAnalysisResult>>
+    analyzeJournal(
+        filter?: TradeFilterPayload,
+        options?: AnalyzeJournalOptions
+    ): Promise<AppResult<JournalAnalysisResult>>
 }
 
 /**
@@ -348,11 +377,25 @@ export interface SystemClient {
     logError(message: string, details?: unknown): Promise<void>
 }
 
+export interface ReviewsClient {
+    list(periodType?: ReviewPeriodType | 'all'): Promise<AppResult<ReviewDocument[]>>
+    get(id: number): Promise<AppResult<ReviewDocument | null>>
+    create(payload: CreateReviewDocumentPayload): Promise<AppResult<ReviewDocument>>
+    update(id: number, payload: UpdateReviewDocumentPayload): Promise<AppResult<ReviewDocument>>
+    delete(id: number): Promise<AppResult<void>>
+    exportDocument(
+        id: number,
+        format: ReviewDocumentExportFormat,
+        options?: ReviewDocumentExportOptions
+    ): Promise<AppResult<string>>
+}
+
 /**
  * Antarmuka Utama Typed IPC Client Adapter Nitirekso.
  */
 export interface IpcClient {
     readonly trades: TradesClient
+    readonly reviews: ReviewsClient
     readonly settings: SettingsClient
     readonly sync: SyncClient
     readonly media: MediaClient

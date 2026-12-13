@@ -7,6 +7,7 @@ pub mod export;
 pub mod health;
 pub mod logging;
 pub mod media;
+pub mod reviews;
 pub mod screenshots;
 pub mod settings;
 pub mod sync;

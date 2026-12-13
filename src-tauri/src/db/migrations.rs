@@ -48,6 +48,11 @@ const MIGRATIONS: &[Migration] = &[
         name: "008_sync_vault_foundation",
         sql: include_str!("../../migrations/008_sync_vault_foundation.sql"),
     },
+    Migration {
+        version: 9,
+        name: "009_review_documents",
+        sql: include_str!("../../migrations/009_review_documents.sql"),
+    },
 ];
 
 /// Namespace tetap untuk menurunkan UUIDv5 deterministik transaksi hasil Exchange Sync.

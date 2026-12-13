@@ -13,7 +13,7 @@ pub const MAX_SHARE_MEDIA_BYTES: usize = 15 * 1024 * 1024; // 15 MB
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaUploadPayload {
-    pub kind: String, // "screenshot" | "share_media" | "exchange_logo"
+    pub kind: String, // "screenshot" | "share_media" | "exchange_logo" | "review_media"
     pub file_name: String,
     pub data: Vec<u8>,
 }
@@ -51,13 +51,16 @@ pub fn get_media_dir(db_path: &Path) -> PathBuf {
 pub fn max_bytes_for_kind(kind: &str) -> usize {
     match kind {
         "screenshot" => MAX_SCREENSHOT_BYTES,
-        "share_media" | "exchange_logo" => MAX_SHARE_MEDIA_BYTES,
+        "share_media" | "exchange_logo" | "review_media" => MAX_SHARE_MEDIA_BYTES,
         _ => MAX_SCREENSHOT_BYTES,
     }
 }
 
 pub fn validate_media_payload(kind: &str, ext: &str, data: &[u8]) -> Result<&'static str, String> {
-    if !matches!(kind, "screenshot" | "share_media" | "exchange_logo") {
+    if !matches!(
+        kind,
+        "screenshot" | "share_media" | "exchange_logo" | "review_media"
+    ) {
         return Err(format!("Jenis media tidak didukung: {}", kind));
     }
     if data.is_empty() {

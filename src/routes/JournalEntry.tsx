@@ -4,6 +4,8 @@ import { PageHeader } from '../components/AppShell'
 import { Badge, Button, EmptyState } from '../components/ui'
 import { SharePnlModal } from '../components/SharePnlModal'
 import { CopyJournalModal } from '../components/CopyJournalModal'
+import { ReviewWorkspace } from '../components/reviews/ReviewWorkspace'
+import { PnlValue } from '../components/PnlValue'
 import { useI18n } from '../lib/i18n'
 import { formatDateTime, formatPnl, formatR, pnlColorClass, rColorClass } from '../lib/format'
 import { cn } from '../lib/utils'
@@ -21,15 +23,37 @@ import { cn } from '../lib/utils'
  */
 
 type Filter = 'all' | 'needs-review' | 'graded'
+export type JournalSubTab = 'trades' | 'reviews'
 
 interface JournalEntryProps {
     trades: TradeDetail[]
+    hidePnl?: boolean
+    activeTab?: JournalSubTab
+    onTabChange?: (tab: JournalSubTab) => void
+    selectedReviewDocId?: number | null
+    onSelectReviewDocId?: (id: number | null) => void
     onOpen: (detail: TradeDetail) => void
     onDataChanged?: () => void | Promise<void>
 }
 
-export function JournalEntry({ trades, onOpen, onDataChanged }: JournalEntryProps): React.JSX.Element {
+export function JournalEntry({
+    trades,
+    hidePnl = false,
+    activeTab: controlledTab,
+    onTabChange,
+    selectedReviewDocId,
+    onSelectReviewDocId,
+    onOpen,
+    onDataChanged
+}: JournalEntryProps): React.JSX.Element {
     const { t } = useI18n()
+    const [internalTab, setInternalTab] = useState<JournalSubTab>('trades')
+    const activeTab = controlledTab ?? internalTab
+    const setTab = (next: JournalSubTab) => {
+        setInternalTab(next)
+        onTabChange?.(next)
+    }
+
     const [filter, setFilter] = useState<Filter>('all')
     const [sharePnlDetail, setSharePnlDetail] = useState<TradeDetail | null>(null)
     const [copyJournalSource, setCopyJournalSource] = useState<TradeDetail | null>(null)
@@ -49,39 +73,117 @@ export function JournalEntry({ trades, onOpen, onDataChanged }: JournalEntryProp
 
     const needsReviewCount = trades.filter((d) => !d.journal?.postTradeReview).length
 
+    const subTabs: ReadonlyArray<{ id: JournalSubTab; label: string }> = [
+        { id: 'trades', label: t('journal.tab.trades') },
+        { id: 'reviews', label: t('journal.tab.reviews') }
+    ]
+
     return (
         <div className="flex h-full flex-col overflow-hidden">
             <PageHeader
-                title="Journal Entry"
-                description="Tesis, review, dan grading eksekusi per trade"
+                title={t('journal.title')}
+                description={
+                    activeTab === 'trades'
+                        ? t('journal.subtitle.trades')
+                        : t('journal.subtitle.reviews')
+                }
                 actions={
-                    <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
-                        {(
-                            [
-                                { id: 'all', label: 'Semua' },
-                                { id: 'needs-review', label: `Perlu Review (${needsReviewCount})` },
-                                { id: 'graded', label: 'Sudah Digrade' }
-                            ] as { id: Filter; label: string }[]
-                        ).map((option) => (
-                            <button
-                                key={option.id}
-                                type="button"
-                                onClick={() => setFilter(option.id)}
-                                className={cn(
-                                    'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
-                                    filter === option.id
-                                        ? 'bg-primary text-primary-foreground'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                )}
-                            >
-                                {option.label}
-                            </button>
-                        ))}
-                    </div>
+                    activeTab === 'trades' ? (
+                        <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+                            {(
+                                [
+                                    { id: 'all', label: 'Semua' },
+                                    { id: 'needs-review', label: `Perlu Review (${needsReviewCount})` },
+                                    { id: 'graded', label: 'Sudah Digrade' }
+                                ] as { id: Filter; label: string }[]
+                            ).map((option) => (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    onClick={() => setFilter(option.id)}
+                                    className={cn(
+                                        'rounded px-2.5 py-1 text-[11px] font-medium transition-colors',
+                                        filter === option.id
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    )}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    ) : undefined
                 }
             />
 
-            <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6">
+            {/* Sub-tab bar tonal (ADR-0005, aksesibel keyboard & target sentuh 44px) */}
+            <div className="shrink-0 border-b border-border/40 bg-card/45 px-4 py-2 md:px-6">
+                <div
+                    role="tablist"
+                    aria-label={t('journal.title')}
+                    className="flex items-center gap-2 overflow-x-auto pb-0.5"
+                >
+                    {subTabs.map((tab, idx) => {
+                        const isActive = activeTab === tab.id
+                        return (
+                            <button
+                                key={tab.id}
+                                id={`journal-tab-${tab.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={isActive}
+                                aria-controls={`journal-panel-${tab.id}`}
+                                tabIndex={isActive ? 0 : -1}
+                                onClick={() => setTab(tab.id)}
+                                onKeyDown={(e) => {
+                                    let nextIdx: number | null = null
+                                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % subTabs.length
+                                    else if (e.key === 'ArrowLeft')
+                                        nextIdx = (idx - 1 + subTabs.length) % subTabs.length
+                                    else if (e.key === 'Home') nextIdx = 0
+                                    else if (e.key === 'End') nextIdx = subTabs.length - 1
+                                    if (nextIdx !== null) {
+                                        e.preventDefault()
+                                        const nextTab = subTabs[nextIdx]!
+                                        setTab(nextTab.id)
+                                        document.getElementById(`journal-tab-${nextTab.id}`)?.focus()
+                                    }
+                                }}
+                                className={cn(
+                                    'min-h-11 sm:min-h-9 shrink-0 rounded-lg px-3.5 text-xs font-semibold transition-colors',
+                                    isActive
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                )}
+                            >
+                                {tab.label}
+                            </button>
+                        )
+                    })}
+                </div>
+            </div>
+
+            {activeTab === 'reviews' ? (
+                <div
+                    id="journal-panel-reviews"
+                    role="tabpanel"
+                    aria-labelledby="journal-tab-reviews"
+                    className="flex-1 min-h-0 overflow-hidden"
+                >
+                    <ReviewWorkspace
+                        trades={trades}
+                        hidePnl={hidePnl}
+                        selectedDocId={selectedReviewDocId}
+                        onSelectDocIdChange={onSelectReviewDocId}
+                    />
+                </div>
+            ) : (
+            <div
+                id="journal-panel-trades"
+                role="tabpanel"
+                aria-labelledby="journal-tab-trades"
+                className="flex-1 overflow-y-auto px-4 py-4 md:px-6"
+            >
                 {filtered.length === 0 ? (
                     <EmptyState
                         title={filter === 'needs-review' ? 'Semua trade sudah direview' : 'Tidak ada trade'}
@@ -155,14 +257,14 @@ export function JournalEntry({ trades, onOpen, onDataChanged }: JournalEntryProp
 
                                         <div className="flex shrink-0 flex-row items-center justify-between gap-2 sm:flex-col sm:items-end sm:gap-1.5">
                                             <div className="flex flex-col sm:items-end">
-                                                <span
+                                                <PnlValue
+                                                    value={formatPnl(detail.trade.realizedPnl)}
+                                                    hide={hidePnl}
                                                     className={cn(
                                                         'tabular text-sm font-medium',
                                                         pnlColorClass(detail.trade.realizedPnl)
                                                     )}
-                                                >
-                                                    {formatPnl(detail.trade.realizedPnl)}
-                                                </span>
+                                                />
                                                 <span className={cn('tabular text-[11px]', rColorClass(detail.rMultiple))}>
                                                     {formatR(detail.rMultiple)}
                                                 </span>
@@ -199,6 +301,7 @@ export function JournalEntry({ trades, onOpen, onDataChanged }: JournalEntryProp
                     </div>
                 )}
             </div>
+            )}
 
             {copyBanner && (
                 <div className="fixed bottom-4 right-4 z-40 rounded-xl border border-profit/40 bg-card px-4 py-2.5 text-xs font-medium text-profit shadow-lg">

@@ -77,8 +77,19 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
             toMutation(await client.trades.copyJournal(sourceTradeId, targetTradeIds)),
         deleteTrade: async (id) => toMutation(await client.trades.delete(id)),
         getTradeMeta: async () => unwrapAppResult(await client.trades.getMeta()),
-        exportJournal: async (format, filter) =>
-            toMutation(await client.trades.exportJournal(format, filter)),
+        exportJournal: async (format, filter, options) =>
+            toMutation(await client.trades.exportJournal(format, filter, options)),
+
+        // --- Domain Reviews ---
+        listReviewDocuments: async (periodType) =>
+            unwrapAppResult(await client.reviews.list(periodType)),
+        getReviewDocument: async (id) => unwrapAppResult(await client.reviews.get(id)),
+        createReviewDocument: async (payload) => toMutation(await client.reviews.create(payload)),
+        updateReviewDocument: async (id, payload) =>
+            toMutation(await client.reviews.update(id, payload)),
+        deleteReviewDocument: async (id) => toMutation(await client.reviews.delete(id)),
+        exportReviewDocument: async (id, format, options) =>
+            toMutation(await client.reviews.exportDocument(id, format, options)),
 
         // --- Domain Settings ---
         getSettings: async () => unwrapAppResult(await client.settings.getAll()),
@@ -140,7 +151,9 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
         getAiConfig: async () => unwrapAppResult(await client.ai.getConfig()),
         saveAiConfig: async (payload) => toMutation(await client.ai.saveConfig(payload)),
         deleteAiConfig: async () => toMutation(await client.ai.deleteConfig()),
-        analyzeJournal: async (filter) => toMutation(await client.ai.analyzeJournal(filter)),
+        testAiConnection: async (payload) => toMutation(await client.ai.testConnection(payload)),
+        analyzeJournal: async (filter, options) =>
+            toMutation(await client.ai.analyzeJournal(filter, options)),
 
         // --- Domain Logs / Debugging ---
         getLogs: async (limit) => toMutation(await client.system.getLogs(limit)),

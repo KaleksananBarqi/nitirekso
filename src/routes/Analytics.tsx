@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { TradeDetail } from '@shared/domain'
+import type { ExchangeId, TradeDetail } from '@shared/domain'
+import type { TradeFilterPayload } from '@shared/ipc-contract'
 import { PageHeader } from '../components/AppShell'
 import { AiInsightsPanel } from '../components/AiInsightsPanel'
 import { MetricCard } from '../components/MetricCard'
@@ -10,6 +11,7 @@ import { GradeScatter } from '../components/charts/GradeScatter'
 import { RHistogram } from '../components/charts/RHistogram'
 import { Badge, Button, EmptyState, NumberInput, Select } from '../components/ui'
 import { ShareAnalyticsModal } from '../components/ShareAnalyticsModal'
+import { ExportTradesModal } from '../components/ExportTradesModal'
 import { fetchBtcKlines, type BtcPricePoint } from '../lib/btc-api'
 import {
     collectFilterValues,
@@ -17,7 +19,9 @@ import {
     type Dimension
 } from '../lib/analytics/dimensions'
 import { compilePerformanceReport } from '../lib/analytics/performance-report'
+import { localDateRangeToUtcMs } from '../lib/datePeriods'
 import { formatDuration, formatPnl, formatRatio, formatR, pnlColorClass, rColorClass } from '../lib/format'
+import { useI18n } from '../lib/i18n'
 import { cn } from '../lib/utils'
 
 /**
@@ -109,9 +113,21 @@ const EMPTY_FILTERS: Filters = { from: '', to: '', symbol: '', exchange: '', set
 interface AnalyticsProps {
     trades: TradeDetail[]
     hidePnl: boolean
+    onOpenAiSettings?: () => void
+    onCreateReviewFromAi?: (
+        markdown: string,
+        title: string,
+        range?: { from?: number; to?: number }
+    ) => void | Promise<void>
 }
 
-export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Element {
+export function Analytics({
+    trades,
+    hidePnl,
+    onOpenAiSettings,
+    onCreateReviewFromAi
+}: AnalyticsProps): React.JSX.Element {
+    const { t } = useI18n()
     const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
     const [dimension, setDimension] = useState<Dimension>('setupTag')
     const [equityVariant, setEquityVariant] = useState<'equity' | 'drawdown' | 'roi'>('equity')
@@ -120,6 +136,8 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
     const [loadingBtc, setLoadingBtc] = useState<boolean>(false)
     const [btcError, setBtcError] = useState<string | null>(null)
     const [shareAnalyticsOpen, setShareAnalyticsOpen] = useState(false)
+    const [exportOpen, setExportOpen] = useState(false)
+    const [exportBanner, setExportBanner] = useState<string | null>(null)
 
     const periodPresets = useMemo(() => getPeriodPresets(), [])
 
@@ -135,9 +153,14 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
     const options = useMemo(() => collectFilterValues(trades), [trades])
 
     /** Terapkan filter global. Satu tempat, dipakai semua chart. */
+    const localDateBounds = useMemo(
+        () => localDateRangeToUtcMs(filters.from || undefined, filters.to || undefined),
+        [filters.from, filters.to]
+    )
+
     const filtered = useMemo(() => {
-        const fromMs = filters.from ? new Date(`${filters.from}T00:00:00Z`).getTime() : null
-        const toMs = filters.to ? new Date(`${filters.to}T23:59:59Z`).getTime() : null
+        const fromMs = localDateBounds.from ?? null
+        const toMs = localDateBounds.to ?? null
 
         return trades.filter((detail) => {
             const exitTime = detail.trade.exitTime
@@ -148,7 +171,18 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
             if (filters.setupTag && (detail.journal?.setupTag ?? '') !== filters.setupTag) return false
             return true
         })
-    }, [trades, filters])
+    }, [trades, filters, localDateBounds])
+
+    const activeIpcFilter = useMemo<TradeFilterPayload>(
+        () => ({
+            from: localDateBounds.from,
+            to: localDateBounds.to,
+            symbol: filters.symbol || undefined,
+            exchange: (filters.exchange || undefined) as ExchangeId | undefined,
+            setupTag: filters.setupTag || undefined
+        }),
+        [filters, localDateBounds]
+    )
 
     const report = useMemo(() => compilePerformanceReport(filtered), [filtered])
     const buckets = useMemo(() => report.getBreakdown(dimension), [report, dimension])
@@ -207,12 +241,20 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                 title="Analytics"
                 description={`${filtered.length} dari ${trades.length} trade dianalisis`}
                 actions={
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {activeFilterCount > 0 && (
                             <Button size="sm" variant="ghost" onClick={() => setFilters(EMPTY_FILTERS)}>
                                 Reset filter ({activeFilterCount})
                             </Button>
                         )}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="min-h-11 sm:min-h-8"
+                            onClick={() => setExportOpen(true)}
+                        >
+                            {t('export.csvShortcut')}
+                        </Button>
                         <Button
                             size="sm"
                             variant="primary"
@@ -356,7 +398,7 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                             />
                             <MetricCard
                                 label="Profit Factor"
-                                value={<PnlValue value={formatRatio(report.summary.profitFactor)} hide={hidePnl} />}
+                                value={formatRatio(report.summary.profitFactor)}
                                 hint={
                                     !Number.isFinite(report.summary.profitFactor)
                                         ? 'Tanpa loss — tidak terhingga'
@@ -376,7 +418,11 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                             <MetricCard
                                 label="P&L Bersih"
                                 value={<PnlValue value={formatPnl(report.summary.netPnlTotal)} hide={hidePnl} className={pnlColorClass(report.summary.netPnlTotal)} />}
-                                hint={`Fee ${formatPnl(-report.summary.feeTotal)} · funding ${formatPnl(-report.summary.fundingFeeTotal)}`}
+                                hint={
+                                    hidePnl
+                                        ? 'Fee •••• · funding ••••'
+                                        : `Fee ${formatPnl(-report.summary.feeTotal)} · funding ${formatPnl(-report.summary.fundingFeeTotal)}`
+                                }
                             />
                         </div>
 
@@ -410,13 +456,19 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                                     {equityVariant === 'roi' && (
                                         <div className="flex items-center gap-1.5 bg-muted/30 px-2 py-0.5 rounded border border-border/60">
                                             <span className="text-[10px] text-muted-foreground">Modal Awal ($):</span>
-                                            <div className="w-20">
-                                                <NumberInput
-                                                    value={initialCapital}
-                                                    onValueChange={(val) => setInitialCapital(val && val > 0 ? val : 1000)}
-                                                    className="h-6 text-[10px] px-1 py-0"
-                                                />
-                                            </div>
+                                            {hidePnl ? (
+                                                <span className="inline-flex h-6 items-center px-2 text-[10px] font-mono text-muted-foreground">
+                                                    ••••
+                                                </span>
+                                            ) : (
+                                                <div className="w-20">
+                                                    <NumberInput
+                                                        value={initialCapital}
+                                                        onValueChange={(val) => setInitialCapital(val && val > 0 ? val : 1000)}
+                                                        className="h-6 text-[10px] px-1 py-0"
+                                                    />
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
@@ -481,6 +533,7 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                                     points={report.equityCurve}
                                     roiPoints={roiComparison.points}
                                     variant={equityVariant}
+                                    hidePnl={hidePnl}
                                     height={260}
                                 />
                             </div>
@@ -507,8 +560,12 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                                     </div>
                                     <div>
                                         <span className="text-muted-foreground">P&L Kumulatif:</span>
-                                        <p className={cn('font-mono font-semibold', pnlColorClass(report.equityCurve[report.equityCurve.length - 1]?.equity ?? 0))}>
-                                            {formatPnl(report.equityCurve[report.equityCurve.length - 1]?.equity ?? 0)}
+                                        <p className="font-mono font-semibold">
+                                            <PnlValue
+                                                value={formatPnl(report.equityCurve[report.equityCurve.length - 1]?.equity ?? 0)}
+                                                hide={hidePnl}
+                                                className={pnlColorClass(report.equityCurve[report.equityCurve.length - 1]?.equity ?? 0)}
+                                            />
                                         </p>
                                     </div>
                                 </div>
@@ -608,7 +665,7 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                                 </p>
                             </div>
                             <div className="p-4">
-                                <CalendarHeatmap trades={report.trades} />
+                                <CalendarHeatmap trades={report.trades} hidePnl={hidePnl} />
                             </div>
                         </section>
 
@@ -636,7 +693,7 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                                 </p>
                             </div>
                             <div className="p-4">
-                                <GradeScatter trades={report.trades} />
+                                <GradeScatter trades={report.trades} hidePnl={hidePnl} />
                             </div>
                         </section>
 
@@ -744,13 +801,12 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                                                         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
                                                             P&L
                                                         </p>
-                                                        <p
-                                                            className={cn(
-                                                                'tabular text-[11px] font-medium',
-                                                                pnlColorClass(bucket.netPnl)
-                                                            )}
-                                                        >
-                                                            {formatPnl(bucket.netPnl)}
+                                                        <p className="tabular text-[11px] font-medium">
+                                                            <PnlValue
+                                                                value={formatPnl(bucket.netPnl)}
+                                                                hide={hidePnl}
+                                                                className={pnlColorClass(bucket.netPnl)}
+                                                            />
                                                         </p>
                                                     </div>
                                                 </div>
@@ -762,7 +818,22 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                         </section>
 
                         {/* --- AI Insights (fitur 6) --- */}
-                        <AiInsightsPanel trades={filtered} />
+                        <AiInsightsPanel
+                            trades={filtered}
+                            filter={activeIpcFilter}
+                            periodLabel={activePeriodLabel}
+                            hidePnl={hidePnl}
+                            onOpenSettings={onOpenAiSettings}
+                            onCreateReviewFromAi={
+                                onCreateReviewFromAi
+                                    ? (md, title) =>
+                                          onCreateReviewFromAi(md, title, {
+                                              from: activeIpcFilter.from,
+                                              to: activeIpcFilter.to
+                                          })
+                                    : undefined
+                            }
+                        />
 
                         <p className="mt-4 text-[11px] text-muted-foreground">
                             Semua metrik di halaman ini memakai <span className="font-medium">P&L bersih</span>{' '}
@@ -783,6 +854,29 @@ export function Analytics({ trades, hidePnl }: AnalyticsProps): React.JSX.Elemen
                 initialPeriodLabel={activePeriodLabel}
                 report={report}
             />
+
+            {/* Modal Ekspor CSV/JSON/PDF mengikuti filter Analytics */}
+            <ExportTradesModal
+                isOpen={exportOpen}
+                onClose={() => setExportOpen(false)}
+                trades={trades}
+                initialFormat="csv"
+                initialFrom={filters.from}
+                initialTo={filters.to}
+                initialSymbol={filters.symbol}
+                initialExchange={filters.exchange}
+                initialSetupTag={filters.setupTag}
+                onExported={(savedPath) => {
+                    setExportBanner(t('export.successBanner', { path: savedPath }))
+                    setTimeout(() => setExportBanner(null), 4000)
+                }}
+            />
+
+            {exportBanner && (
+                <div className="fixed bottom-4 right-4 z-40 rounded-xl border border-profit/40 bg-card px-4 py-2.5 text-xs font-medium text-profit shadow-lg">
+                    {exportBanner}
+                </div>
+            )}
         </div>
     )
 }

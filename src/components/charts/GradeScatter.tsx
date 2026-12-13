@@ -41,9 +41,10 @@ const GRADES: ExecutionGrade[] = ['A', 'B', 'C', 'D']
 interface GradeScatterProps {
     trades: ReadonlyArray<TradeDetail> | TradeDetail[]
     height?: number
+    hidePnl?: boolean
 }
 
-export function GradeScatter({ trades, height = 260 }: GradeScatterProps): React.JSX.Element {
+export function GradeScatter({ trades, height = 260, hidePnl = false }: GradeScatterProps): React.JSX.Element {
     const [hovered, setHovered] = useState<TradeDetail | null>(null)
 
     const { series, maxAbs, summary } = useMemo(() => {
@@ -162,7 +163,17 @@ export function GradeScatter({ trades, height = 260 }: GradeScatterProps): React
                                     className="fill-muted-foreground"
                                     style={{ fontSize: 9 }}
                                 >
-                                    {value === 0 ? '0' : formatPnl(value, 0)}
+                                    {hidePnl
+                                        ? fraction === 1
+                                            ? 'Profit'
+                                            : fraction === 0
+                                              ? '0'
+                                              : fraction === -1
+                                                ? 'Loss'
+                                                : ''
+                                        : value === 0
+                                          ? '0'
+                                          : formatPnl(value, 0)}
                                 </text>
                             </g>
                         )
@@ -226,8 +237,15 @@ export function GradeScatter({ trades, height = 260 }: GradeScatterProps): React
                                     onMouseLeave={() => setHovered(null)}
                                 >
                                     <title>
-                                        {detail.trade.symbol} · {formatPnl(pnl)}
-                                        {detail.rMultiple !== null ? ` · ${formatR(detail.rMultiple)}` : ''}
+                                        {`${detail.trade.symbol} · ${
+                                            hidePnl
+                                                ? pnl > 0
+                                                    ? 'Profit'
+                                                    : pnl < 0
+                                                      ? 'Loss'
+                                                      : 'Impas'
+                                                : formatPnl(pnl)
+                                        }${detail.rMultiple !== null ? ` · ${formatR(detail.rMultiple)}` : ''}`}
                                     </title>
                                 </circle>
                             )
@@ -242,7 +260,13 @@ export function GradeScatter({ trades, height = 260 }: GradeScatterProps): React
                     <span>
                         <span className="font-medium text-foreground">{hovered.trade.symbol}</span>
                         {' · '}
-                        {formatPnl(netPnlOf(hovered))}
+                        {hidePnl
+                            ? netPnlOf(hovered) > 0
+                                ? 'Profit'
+                                : netPnlOf(hovered) < 0
+                                  ? 'Loss'
+                                  : 'Impas'
+                            : formatPnl(netPnlOf(hovered))}
                         {hovered.rMultiple !== null && ` · ${formatR(hovered.rMultiple)}`}
                         {hovered.journal?.setupTag && ` · ${hovered.journal.setupTag}`}
                     </span>
@@ -260,7 +284,11 @@ export function GradeScatter({ trades, height = 260 }: GradeScatterProps): React
                                 Grade {row.grade}
                             </p>
                             <p className="tabular mt-0.5 text-xs">
-                                {row.avgPnl === null ? '—' : `rata-rata ${formatPnl(row.avgPnl)}`}
+                                {hidePnl
+                                    ? `${row.count} trade`
+                                    : row.avgPnl === null
+                                      ? '-'
+                                      : `rata-rata ${formatPnl(row.avgPnl)}`}
                             </p>
                             <p className="tabular text-[10px] text-muted-foreground">
                                 {row.avgR === null ? 'R: —' : `rata-rata ${formatR(row.avgR)}`}

@@ -471,12 +471,28 @@ function ShareAnalyticsModalContent({
 
     const handleTwitterShare = (): void => {
         const refStr = showReferral && activeReferral ? `\nRef Code: ${activeReferral}` : ''
-        const pnlStr = hideNominal || hidePnl ? 'Profitable' : `${isProfit ? '+' : ''}${formatPnl(summary.netPnlTotal)} USDT`
         const winRateStr = summary.winRate !== null ? (summary.winRate * 100).toFixed(1) : '0.0'
         const pfStr = summary.profitFactor !== Number.POSITIVE_INFINITY ? formatRatio(summary.profitFactor) : '∞'
-        const ddStr = hideNominal || hidePnl ? '••••' : `${formatPnl(drawdown.maxDrawdown)} USDT`
         const noteStr = customTraderNote ? `\n\n"${customTraderNote}"` : ''
-        const text = `📊 Performance Report (${periodLabel}):\nNet P&L: ${pnlStr} | ${winRateStr}% Win Rate (${summary.totalTrades} Trades)\nMax Drawdown: ${ddStr} | Profit Factor: ${pfStr}${refStr}${noteStr}\n\n#DYOR #notfinancialadvice #CryptoTrading #TradingJournal #Crypto`
+
+        let summaryLine: string
+        if (hideNominal || hidePnl) {
+            const totalRStr =
+                summary.totalR !== null
+                    ? `${summary.totalR >= 0 ? '+' : ''}${summary.totalR.toFixed(2)} R`
+                    : `${winRateStr}% WR`
+            const expRStr =
+                summary.expectancyR !== null
+                    ? `${summary.expectancyR >= 0 ? '+' : ''}${summary.expectancyR.toFixed(2)} R`
+                    : '-'
+            summaryLine = `Total R: ${totalRStr} | ${winRateStr}% Win Rate (${summary.totalTrades} Trades)\nExpectancy: ${expRStr} | Profit Factor: ${pfStr}`
+        } else {
+            const pnlStr = `${isProfit ? '+' : ''}${formatPnl(summary.netPnlTotal)} USDT`
+            const ddStr = `${formatPnl(drawdown.maxDrawdown)} USDT`
+            summaryLine = `Net P&L: ${pnlStr} | ${winRateStr}% Win Rate (${summary.totalTrades} Trades)\nMax Drawdown: ${ddStr} | Profit Factor: ${pfStr}`
+        }
+
+        const text = `Performance Report (${periodLabel}):\n${summaryLine}${refStr}${noteStr}\n\n#DYOR #notfinancialadvice #CryptoTrading #TradingJournal #Crypto`
 
         const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`
         if (window.api?.openExternalUrl) {
@@ -609,7 +625,7 @@ function ShareAnalyticsModalContent({
                             showProfile={showProfile}
                             showWatermark={showWatermark}
                             showChart={showChart}
-                            hideNominal={hideNominal}
+                            hideNominal={hideNominal || hidePnl}
                             showReferral={showReferral}
                             periodLabel={periodLabel}
                             customTraderNote={customTraderNote}
@@ -790,20 +806,33 @@ function ShareAnalyticsModalContent({
                 <div className="border-t border-border/40 px-2 pt-2.5 flex flex-col gap-2.5">
                     <div className="flex flex-wrap gap-x-5 gap-y-2">
                         {([
-                            ['Profil Trader', showProfile, setShowProfile],
-                            ['Watermark', showWatermark, setShowWatermark],
-                            ['Kurva Equity', showChart, setShowChart],
-                            ['Sembunyikan Nominal ($)', hideNominal, setHideNominal],
-                            ['Kode Referral', showReferral, setShowReferral],
-                        ] as [string, boolean, (v: boolean) => void][]).map(([label, checked, setter]) => (
-                            <label key={label} className="flex cursor-pointer items-center gap-1.5 text-xs select-none">
+                            { label: 'Profil Trader', checked: showProfile, setter: setShowProfile, disabled: false },
+                            { label: 'Watermark', checked: showWatermark, setter: setShowWatermark, disabled: false },
+                            { label: 'Kurva Equity', checked: showChart, setter: setShowChart, disabled: false },
+                            {
+                                label: hidePnl ? 'Sembunyikan Nominal ($) (Hide USD)' : 'Sembunyikan Nominal ($)',
+                                checked: hideNominal || hidePnl,
+                                setter: setHideNominal,
+                                disabled: hidePnl
+                            },
+                            { label: 'Kode Referral', checked: showReferral, setter: setShowReferral, disabled: false },
+                        ]).map(({ label, checked, setter, disabled }) => (
+                            <label
+                                key={label}
+                                className={cn(
+                                    'flex items-center gap-1.5 text-xs select-none',
+                                    disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                                )}
+                            >
                                 <span
                                     className="inline-flex items-center justify-center rounded w-4 h-4 flex-shrink-0 transition-colors"
                                     style={{
                                         background: checked ? accent : 'transparent',
                                         border: `1.5px solid ${checked ? accent : 'rgba(148,163,184,0.5)'}`,
                                     }}
-                                    onClick={() => setter(!checked)}
+                                    onClick={() => {
+                                        if (!disabled) setter(!checked)
+                                    }}
                                 >
                                     {checked && (
                                         <svg viewBox="0 0 12 12" width="10" height="10" fill="none">

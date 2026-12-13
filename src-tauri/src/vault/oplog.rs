@@ -106,6 +106,19 @@ pub enum SyncEntityOp {
         updated_at: i64,
         deleted_at: Option<i64>,
     },
+    ReviewDocumentUpsert {
+        uuid: String,
+        period_type: String,
+        period_start: Option<i64>,
+        period_end: Option<i64>,
+        title: String,
+        content_md: String,
+        tags_json: String,
+        created_at: i64,
+        updated_at: i64,
+        deleted_at: Option<i64>,
+        field_clocks: BTreeMap<String, String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

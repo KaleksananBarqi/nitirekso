@@ -17,6 +17,7 @@ import { tableCellClass, tableClass, tableHeadCellClass, tableHeadClass, tableRo
 import { cn } from '../lib/utils'
 import { SharePnlModal } from '../components/SharePnlModal'
 import { CopyJournalModal } from '../components/CopyJournalModal'
+import { ExportTradesModal } from '../components/ExportTradesModal'
 import { useI18n } from '../lib/i18n'
 
 /**
@@ -93,7 +94,7 @@ interface TradeLogProps {
     onDelete: (detail: TradeDetail) => void
     onCreate: () => void
     hidePnl: boolean
-    onExport: (format: 'csv' | 'json' | 'pdf') => void
+    onExport?: (format: 'csv' | 'json' | 'pdf') => void
     onDataChanged?: () => void | Promise<void>
 }
 
@@ -105,7 +106,6 @@ export function TradeLog({
     onDelete,
     onCreate,
     hidePnl,
-    onExport,
     onDataChanged
 }: TradeLogProps): React.JSX.Element {
     const { t } = useI18n()
@@ -114,6 +114,7 @@ export function TradeLog({
     const [sharePnlDetail, setSharePnlDetail] = useState<TradeDetail | null>(null)
     const [copyJournalSource, setCopyJournalSource] = useState<TradeDetail | null>(null)
     const [copyBanner, setCopyBanner] = useState<string | null>(null)
+    const [exportOpen, setExportOpen] = useState(false)
 
     const sorted = useMemo(() => {
         const copy = [...trades]
@@ -160,19 +161,16 @@ export function TradeLog({
                 actions={
                     <div className="flex items-center gap-2">
                         {trades.length > 0 && (
-                            <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
-                                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onExport('csv')}>
-                                    CSV
-                                </Button>
-                                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onExport('json')}>
-                                    JSON
-                                </Button>
-                                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => onExport('pdf')}>
-                                    PDF
-                                </Button>
-                            </div>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="min-h-11 sm:min-h-9"
+                                onClick={() => setExportOpen(true)}
+                            >
+                                {t('export.button')}
+                            </Button>
                         )}
-                        <Button variant="primary" onClick={onCreate}>
+                        <Button variant="primary" className="min-h-11 sm:min-h-9" onClick={onCreate}>
                             + Trade Baru
                         </Button>
                     </div>
@@ -246,11 +244,7 @@ export function TradeLog({
                                                     />
                                                 </div>
                                                 <div className={cn('tabular text-[11px]', rColorClass(rMultiple))}>
-                                                    <PnlValue
-                                                        value={formatR(rMultiple)}
-                                                        hide={hidePnl}
-                                                        className={rColorClass(rMultiple)}
-                                                    />
+                                                    {formatR(rMultiple)}
                                                 </div>
                                             </div>
                                         </div>
@@ -403,11 +397,7 @@ export function TradeLog({
                                                     : undefined
                                             }
                                         >
-                                            <PnlValue
-                                                value={formatR(rMultiple)}
-                                                hide={hidePnl}
-                                                className={rColorClass(rMultiple)}
-                                            />
+                                            {formatR(rMultiple)}
                                         </td>
                                         <td
                                             className={tableCellClass(
@@ -475,12 +465,14 @@ export function TradeLog({
                         </span>
                         <span>
                             Funding fee:{' '}
-                            <span className="tabular text-loss">
-                                {formatNumber(
+                            <PnlValue
+                                value={formatNumber(
                                     sorted.reduce((sum, d) => sum + d.trade.fundingFee, 0),
                                     2
                                 )}
-                            </span>
+                                hide={hidePnl}
+                                className="tabular text-loss"
+                            />
                         </span>
                         <span>
                             Trade dengan R valid:{' '}
@@ -525,6 +517,17 @@ export function TradeLog({
                     detail={sharePnlDetail}
                 />
             )}
+
+            {/* Modal Ekspor Berperiode & Rentang Tanggal */}
+            <ExportTradesModal
+                isOpen={exportOpen}
+                onClose={() => setExportOpen(false)}
+                trades={trades}
+                onExported={(savedPath) => {
+                    setCopyBanner(t('export.successBanner', { path: savedPath }))
+                    setTimeout(() => setCopyBanner(null), 4000)
+                }}
+            />
         </div>
     )
 }

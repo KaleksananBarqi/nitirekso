@@ -126,7 +126,48 @@ export interface DeviceSyncRunResult {
     error?: string
 }
 
-export type MediaAssetKind = 'screenshot' | 'share_media' | 'exchange_logo'
+export type MediaAssetKind = 'screenshot' | 'share_media' | 'exchange_logo' | 'review_media'
+
+export type ReviewPeriodType = 'weekly' | 'monthly' | 'free'
+
+export interface ReviewDocument {
+    id: number
+    uuid: string
+    periodType: ReviewPeriodType
+    periodStart: number | null
+    periodEnd: number | null
+    title: string
+    contentMd: string
+    tags: string[]
+    createdAt: number
+    updatedAt: number
+}
+
+export interface CreateReviewDocumentPayload {
+    periodType: ReviewPeriodType
+    periodStart?: number | null
+    periodEnd?: number | null
+    title: string
+    contentMd: string
+    tags?: string[]
+}
+
+export interface UpdateReviewDocumentPayload {
+    periodType?: ReviewPeriodType
+    periodStart?: number | null
+    periodEnd?: number | null
+    title?: string
+    contentMd?: string
+    tags?: string[]
+}
+
+export type ReviewDocumentExportFormat = 'md' | 'docx' | 'pdf'
+
+export interface ReviewDocumentExportOptions {
+    includeSummary?: boolean
+    hideUsd?: boolean
+    periodLabel?: string
+}
 
 export interface MediaUploadPayload {
     kind: MediaAssetKind
@@ -233,6 +274,11 @@ export interface MutationResult<T = void> {
 
 // --- Trade ------------------------------------------------------------------
 
+export interface ExportJournalOptions {
+    hideUsd?: boolean
+    fileLabel?: string
+}
+
 export interface TradeFilterPayload {
     exchange?: ExchangeId
     symbol?: string
@@ -336,6 +382,21 @@ export interface JournalAnalysisResult {
     suggestions: string[]
     /** Metrik utama yang disebut AI (opsional). */
     metrics?: { label: string; value: string }[]
+}
+
+export type AiAnalysisFocus = 'comprehensive' | 'psychology' | 'risk_setup'
+
+export interface AnalyzeJournalOptions {
+    focus?: AiAnalysisFocus
+    customPrompt?: string
+    hideUsd?: boolean
+}
+
+export interface AiConnectionTestResult {
+    ok: boolean
+    latencyMs: number
+    model: string
+    message: string
 }
 
 export interface AiConfigPayload {
@@ -449,7 +510,23 @@ export interface PreloadApi {
     syncBalances(): Promise<MutationResult<AccountBalance[]>>
 
     // --- Ekspor (fitur 4) ---
-    exportJournal(format: 'csv' | 'json' | 'pdf', filter?: TradeFilterPayload): Promise<MutationResult<string>>
+    exportJournal(
+        format: 'csv' | 'json' | 'pdf',
+        filter?: TradeFilterPayload,
+        options?: ExportJournalOptions
+    ): Promise<MutationResult<string>>
+
+    // --- Dokumen Evaluasi Berkala ---
+    listReviewDocuments(periodType?: ReviewPeriodType | 'all'): Promise<ReviewDocument[]>
+    getReviewDocument(id: number): Promise<ReviewDocument | null>
+    createReviewDocument(payload: CreateReviewDocumentPayload): Promise<MutationResult<ReviewDocument>>
+    updateReviewDocument(id: number, payload: UpdateReviewDocumentPayload): Promise<MutationResult<ReviewDocument>>
+    deleteReviewDocument(id: number): Promise<MutationResult<void>>
+    exportReviewDocument(
+        id: number,
+        format: ReviewDocumentExportFormat,
+        options?: ReviewDocumentExportOptions
+    ): Promise<MutationResult<string>>
 
     // --- Local Snapshot (Cadangan Folder Lokal) ---
     getBackupStatus(): Promise<BackupStatusPayload>
@@ -477,7 +554,11 @@ export interface PreloadApi {
     getAiConfig(): Promise<AiConfigStatus>
     saveAiConfig(payload: AiConfigPayload): Promise<MutationResult<void>>
     deleteAiConfig(): Promise<MutationResult<void>>
-    analyzeJournal(filter?: TradeFilterPayload): Promise<MutationResult<JournalAnalysisResult>>
+    testAiConnection(payload?: AiConfigPayload): Promise<MutationResult<AiConnectionTestResult>>
+    analyzeJournal(
+        filter?: TradeFilterPayload,
+        options?: AnalyzeJournalOptions
+    ): Promise<MutationResult<JournalAnalysisResult>>
 
     // --- Kredensial (Fase 2) ---
     getCredentialStatuses(): Promise<CredentialStatusPayload[]>

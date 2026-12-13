@@ -1,6 +1,7 @@
+use crate::db::repositories::reviews::list_review_documents;
 use crate::db::repositories::settings::get_setting;
 use crate::db::repositories::trades::list_trades;
-use crate::models::{TradeDetail, TradeFilter};
+use crate::models::{ReviewDocument, TradeDetail, TradeFilter};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -184,14 +185,17 @@ pub fn prepare_backup_context(conn: &Connection, db_path: &Path) -> Result<Backu
 
     let trades: Vec<TradeDetail> = list_trades(conn, &TradeFilter::default())
         .map_err(|e| format!("Gagal membaca daftar trade: {}", e))?;
+    let review_documents: Vec<ReviewDocument> = list_review_documents(conn, None)
+        .map_err(|e| format!("Gagal membaca dokumen evaluasi: {}", e))?;
 
     let now_ms = now_millis();
     let date_str = format_date_ymd(now_ms);
 
     let snapshot_value = json!({
         "exportedAt": now_ms,
-        "version": 2,
-        "trades": trades
+        "version": 3,
+        "trades": trades,
+        "reviewDocuments": review_documents
     });
 
     let snapshot_json = serde_json::to_string_pretty(&snapshot_value)
@@ -637,6 +641,42 @@ pub fn restore_backup_from_path(
                                 params![trade.id, tag_id],
                             );
                         }
+                    }
+                }
+            }
+
+            // Pulihkan dokumen evaluasi jika tersedia dalam snapshot
+            if let Some(reviews_arr) = json_val.get("reviewDocuments").and_then(|r| r.as_array()) {
+                for r_val in reviews_arr {
+                    if let Ok(doc) = serde_json::from_value::<ReviewDocument>(r_val.clone()) {
+                        let tags_json = serde_json::to_string(&doc.tags)
+                            .unwrap_or_else(|_| "[]".to_string());
+                        let _ = tx.execute(
+                            "INSERT INTO review_documents (
+                                uuid, period_type, period_start, period_end, title, content_md,
+                                tags_json, created_at, updated_at, deleted_at
+                             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)
+                             ON CONFLICT(uuid) DO UPDATE SET
+                                period_type = excluded.period_type,
+                                period_start = excluded.period_start,
+                                period_end = excluded.period_end,
+                                title = excluded.title,
+                                content_md = excluded.content_md,
+                                tags_json = excluded.tags_json,
+                                updated_at = excluded.updated_at,
+                                deleted_at = NULL",
+                            params![
+                                doc.uuid,
+                                doc.period_type,
+                                doc.period_start,
+                                doc.period_end,
+                                doc.title,
+                                doc.content_md,
+                                tags_json,
+                                doc.created_at,
+                                doc.updated_at,
+                            ],
+                        );
                     }
                 }
             }

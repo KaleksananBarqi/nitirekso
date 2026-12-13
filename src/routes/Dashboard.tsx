@@ -157,8 +157,8 @@ export function Dashboard({ trades, hidePnl }: DashboardProps): React.JSX.Elemen
                                 </div>
                                 <p className="mt-1 text-[11px] text-muted-foreground tabular">
                                     {t('dash.grossAndFee', {
-                                        gross: formatPnl(report.summary.grossPnlTotal),
-                                        fee: formatPnl(-report.summary.feeTotal)
+                                        gross: hidePnl ? '••••' : formatPnl(report.summary.grossPnlTotal),
+                                        fee: hidePnl ? '••••' : formatPnl(-report.summary.feeTotal)
                                     })}
                                 </p>
                             </div>
@@ -188,7 +188,7 @@ export function Dashboard({ trades, hidePnl }: DashboardProps): React.JSX.Elemen
                                 <p className="mt-0.5 text-sm font-bold tabular">
                                     <PnlValue
                                         value={formatRatio(report.summary.profitFactor)}
-                                        hide={hidePnl}
+                                        hide={false}
                                         className={
                                             !Number.isFinite(report.summary.profitFactor) ||
                                             report.summary.profitFactor >= 1
@@ -202,16 +202,20 @@ export function Dashboard({ trades, hidePnl }: DashboardProps): React.JSX.Elemen
                                 <p className="text-[10px] font-semibold uppercase text-muted-foreground">
                                     {t('dash.expectancy')}
                                 </p>
-                                <p
-                                    className={cn(
-                                        'mt-0.5 text-sm font-bold tabular',
-                                        report.summary.expectancy !== null &&
-                                            pnlColorClass(report.summary.expectancy)
-                                    )}
-                                >
-                                    {report.summary.expectancy === null
-                                        ? '—'
-                                        : formatPnl(report.summary.expectancy)}
+                                <p className="mt-0.5 text-sm font-bold tabular">
+                                    <PnlValue
+                                        value={
+                                            report.summary.expectancy === null
+                                                ? '-'
+                                                : formatPnl(report.summary.expectancy)
+                                        }
+                                        hide={hidePnl}
+                                        className={
+                                            report.summary.expectancy !== null
+                                                ? pnlColorClass(report.summary.expectancy)
+                                                : undefined
+                                        }
+                                    />
                                 </p>
                             </div>
                         </div>
@@ -398,11 +402,9 @@ export function Dashboard({ trades, hidePnl }: DashboardProps): React.JSX.Elemen
                                     <span className="hidden sm:inline tabular text-muted-foreground">
                                         {formatDateTime(detail.trade.exitTime)}
                                     </span>
-                                    <PnlValue
-                                        value={formatR(detail.rMultiple)}
-                                        hide={hidePnl}
-                                        className={cn('w-16 text-right text-xs', rColorClass(detail.rMultiple))}
-                                    />
+                                    <span className={cn('w-16 text-right text-xs tabular', rColorClass(detail.rMultiple))}>
+                                        {formatR(detail.rMultiple)}
+                                    </span>
                                     <PnlValue
                                         value={formatPnl(detail.trade.realizedPnl)}
                                         hide={hidePnl}

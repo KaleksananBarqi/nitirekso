@@ -24,6 +24,8 @@ export interface EquityChartProps {
     roiPoints?: RoiComparisonPoint[]
     /** Mode tampilan chart: equity ($), drawdown, atau VS ROI BTC (%). */
     variant?: 'equity' | 'drawdown' | 'roi'
+    /** Sembunyikan angka nominal USD pada sumbu harga & label crosshair. */
+    hidePnl?: boolean
     /** Tinggi chart dalam px. */
     height?: number
     className?: string
@@ -41,6 +43,7 @@ export function EquityChart({
     points,
     roiPoints = [],
     variant = 'equity',
+    hidePnl = false,
     height = 260,
     className
 }: EquityChartProps): React.JSX.Element {
@@ -58,6 +61,7 @@ export function EquityChart({
         const borderColor = readThemeColor('--border', '#2a313c')
 
         const isRoiMode = variant === 'roi'
+        const hideUsdScale = Boolean(hidePnl && !isRoiMode)
 
         const chart = createChart(container, {
             height,
@@ -73,6 +77,7 @@ export function EquityChart({
                 horzLines: { color: borderColor, style: 3 }
             },
             rightPriceScale: {
+                visible: !hideUsdScale,
                 borderColor,
                 scaleMargins: { top: 0.1, bottom: 0.1 },
                 // Format persentase untuk mode ROI
@@ -97,7 +102,13 @@ export function EquityChart({
             handleScale: { axisPressedMouseMove: false },
             crosshair: {
                 vertLine: { color: textColor, width: 1, style: 3, labelBackgroundColor: textColor },
-                horzLine: { color: textColor, width: 1, style: 3, labelBackgroundColor: textColor }
+                horzLine: {
+                    color: textColor,
+                    width: 1,
+                    style: 3,
+                    labelBackgroundColor: textColor,
+                    labelVisible: !hideUsdScale
+                }
             }
         })
 
@@ -112,7 +123,7 @@ export function EquityChart({
             bottomColor: `${lineColor}05`,
             lineWidth: 2,
             priceLineVisible: false,
-            lastValueVisible: true,
+            lastValueVisible: !hideUsdScale,
             title: isRoiMode ? 'Portofolio' : undefined
         })
 
@@ -149,7 +160,7 @@ export function EquityChart({
             seriesRef.current = null
             btcSeriesRef.current = null
         }
-    }, [height, variant])
+    }, [height, variant, hidePnl])
 
     // Perbarui data tanpa membuat ulang chart.
     // Redundan `sanitizeData` dihapus karena `report.equityCurve` sudah tersanitasi di domain engine (#29).

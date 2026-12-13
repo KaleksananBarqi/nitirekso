@@ -41,6 +41,8 @@ interface CalendarHeatmapProps {
     trades: ReadonlyArray<TradeDetail> | TradeDetail[]
     /** Jumlah minggu ke belakang yang ditampilkan. */
     weeks?: number
+    /** Sembunyikan nominal P&L USD di tooltip & hover bar. */
+    hidePnl?: boolean
 }
 
 /** Format tanggal UTC sebagai `YYYY-MM-DD`. */
@@ -48,7 +50,7 @@ function toUtcDateKey(epochMs: number): string {
     return new Date(epochMs).toISOString().slice(0, 10)
 }
 
-export function CalendarHeatmap({ trades, weeks = 26 }: CalendarHeatmapProps): React.JSX.Element {
+export function CalendarHeatmap({ trades, weeks = 26, hidePnl = false }: CalendarHeatmapProps): React.JSX.Element {
     const [hovered, setHovered] = useState<DayCell | null>(null)
 
     const { cells, months, maxAbs } = useMemo(() => {
@@ -181,10 +183,19 @@ export function CalendarHeatmap({ trades, weeks = 26 }: CalendarHeatmapProps): R
                                 onMouseLeave={() => setHovered(null)}
                             >
                                 <title>
-                                    {cell.dateKey}
-                                    {cell.hasTrades
-                                        ? ` · ${cell.count} trade · ${formatPnl(cell.netPnl)}`
-                                        : ' · tidak ada trade'}
+                                    {`${cell.dateKey}${
+                                        cell.hasTrades
+                                            ? ` · ${cell.count} trade · ${
+                                                  hidePnl
+                                                      ? cell.netPnl > 0
+                                                          ? 'Profit'
+                                                          : cell.netPnl < 0
+                                                            ? 'Loss'
+                                                            : 'Impas'
+                                                      : formatPnl(cell.netPnl)
+                                              }`
+                                            : ' · tidak ada trade'
+                                    }`}
                                 </title>
                             </rect>
                         )
@@ -196,7 +207,15 @@ export function CalendarHeatmap({ trades, weeks = 26 }: CalendarHeatmapProps): R
                 <span>
                     {hovered
                         ? `${hovered.dateKey} · ${hovered.hasTrades
-                            ? `${hovered.count} trade · ${formatPnl(hovered.netPnl)}`
+                            ? `${hovered.count} trade · ${
+                                  hidePnl
+                                      ? hovered.netPnl > 0
+                                          ? 'Profit'
+                                          : hovered.netPnl < 0
+                                            ? 'Loss'
+                                            : 'Impas'
+                                      : formatPnl(hovered.netPnl)
+                              }`
                             : 'tidak ada trade'
                         }`
                         : 'Arahkan kursor ke kotak untuk detail'}

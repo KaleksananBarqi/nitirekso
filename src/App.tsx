@@ -18,8 +18,8 @@ import { updateService } from './lib/update/updateService'
 import { Analytics } from './routes/Analytics'
 import { Dashboard } from './routes/Dashboard'
 import { ErrorLog } from './routes/ErrorLog'
-import { JournalEntry } from './routes/JournalEntry'
-import { Settings } from './routes/Settings'
+import { JournalEntry, type JournalSubTab } from './routes/JournalEntry'
+import { Settings, type SettingsTabId } from './routes/Settings'
 import { TradeEditor } from './routes/TradeEditor'
 import { TradeLog } from './routes/TradeLog'
 import { About } from './routes/About'
@@ -37,6 +37,9 @@ import { About } from './routes/About'
 
 export default function App(): React.JSX.Element {
     const [route, setRoute] = useState<RouteId>('dashboard')
+    const [journalTab, setJournalTab] = useState<JournalSubTab>('trades')
+    const [selectedReviewDocId, setSelectedReviewDocId] = useState<number | null>(null)
+    const [settingsTab, setSettingsTab] = useState<SettingsTabId | undefined>(undefined)
     const [editing, setEditing] = useState<TradeDetail | null>(null)
     const [creating, setCreating] = useState(false)
     const [dbPath, setDbPath] = useState('')
@@ -280,6 +283,41 @@ export default function App(): React.JSX.Element {
         }
     }, [])
 
+    const handleCreateReviewFromAi = useCallback(
+        async (
+            markdown: string,
+            title: string,
+            range?: { from?: number; to?: number }
+        ): Promise<void> => {
+            if (!window.api?.createReviewDocument) return
+            let periodType: 'weekly' | 'monthly' | 'free' = 'free'
+            if (range?.from && range?.to) {
+                const days = Math.round((range.to - range.from) / 86_400_000) + 1
+                if (days <= 7) {
+                    periodType = 'weekly'
+                } else if (days >= 28 && days <= 31) {
+                    periodType = 'monthly'
+                }
+            }
+            const res = await window.api.createReviewDocument({
+                periodType,
+                periodStart: range?.from ?? null,
+                periodEnd: range?.to ?? null,
+                title,
+                contentMd: markdown,
+                tags: ['ai-insight']
+            })
+            if (res.ok && res.data) {
+                setSelectedReviewDocId(res.data.id)
+                setJournalTab('reviews')
+                setRoute('journal')
+            } else {
+                window.alert(res.error ?? t('reviews.error.createFromAiFailed'))
+            }
+        },
+        [t]
+    )
+
     /** Status ringkas + sync di kaki sidebar. */
     const statusSlot = useMemo(
         () => (
@@ -338,6 +376,7 @@ export default function App(): React.JSX.Element {
                     detail={editing}
                     trades={trades}
                     meta={meta}
+                    hidePnl={hidePnl}
                     onSaved={handleSaved}
                     onDataChanged={reload}
                     onCancel={closeEditor}
@@ -357,14 +396,32 @@ export default function App(): React.JSX.Element {
                     onDataChanged={reload}
                 />
             ) : route === 'journal' ? (
-                <JournalEntry trades={trades} onOpen={setEditing} onDataChanged={reload} />
+                <JournalEntry
+                    trades={trades}
+                    hidePnl={hidePnl}
+                    activeTab={journalTab}
+                    onTabChange={setJournalTab}
+                    selectedReviewDocId={selectedReviewDocId}
+                    onSelectReviewDocId={setSelectedReviewDocId}
+                    onOpen={setEditing}
+                    onDataChanged={reload}
+                />
             ) : route === 'analytics' ? (
-                <Analytics trades={trades} hidePnl={hidePnl} />
+                <Analytics
+                    trades={trades}
+                    hidePnl={hidePnl}
+                    onOpenAiSettings={() => {
+                        setSettingsTab('journal')
+                        setRoute('settings')
+                    }}
+                    onCreateReviewFromAi={handleCreateReviewFromAi}
+                />
             ) : route === 'settings' ? (
                 <Settings
                     theme={theme}
                     colorblindSafe={colorblindSafe}
                     isDark={isDark}
+                    initialTab={settingsTab}
                     onThemeChange={setTheme}
                     onColorblindChange={setColorblindSafe}
                     dbPath={dbPath}

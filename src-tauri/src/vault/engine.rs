@@ -765,6 +765,116 @@ impl VaultState {
         self.write_ops(conn, storage, &ops)
     }
 
+    pub fn emit_review_document_if_connected(
+        &self,
+        conn: &Connection,
+        doc_id: i64,
+    ) -> Result<(), String> {
+        let Some(storage) = self.active_storage() else {
+            return Ok(());
+        };
+        self.emit_review_document_to_storage(conn, storage.as_ref(), doc_id, true)
+    }
+
+    fn emit_review_document_to_storage(
+        &self,
+        conn: &Connection,
+        storage: &dyn VaultStorage,
+        doc_id: i64,
+        mark_fields_updated: bool,
+    ) -> Result<(), String> {
+        let row = conn
+            .query_row(
+                "SELECT uuid, period_type, period_start, period_end, title, content_md,
+                        tags_json, created_at, updated_at, deleted_at, field_clocks
+                 FROM review_documents WHERE id = ?1",
+                params![doc_id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<i64>>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, i64>(7)?,
+                        r.get::<_, i64>(8)?,
+                        r.get::<_, Option<i64>>(9)?,
+                        r.get::<_, Option<String>>(10)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| format!("Gagal membaca review_document #{}: {}", doc_id, e))?;
+
+        let Some((
+            uuid,
+            period_type,
+            period_start,
+            period_end,
+            title,
+            content_md,
+            tags_json,
+            created_at,
+            updated_at,
+            deleted_at,
+            raw_clocks,
+        )) = row
+        else {
+            return Ok(());
+        };
+
+        let device_id = self.runtime.lock().unwrap().device_id.clone();
+        let hlc = if mark_fields_updated {
+            self.next_hlc(conn)
+        } else {
+            format_hlc(updated_at.max(1), 0, &device_id)
+        };
+
+        let mut clocks = parse_field_clocks(raw_clocks);
+        let all_fields = [
+            "period_type",
+            "period_start",
+            "period_end",
+            "title",
+            "content_md",
+            "tags_json",
+            "deleted_at",
+        ];
+        for f in all_fields {
+            if mark_fields_updated || !clocks.contains_key(f) {
+                clocks.insert(f.to_string(), hlc.clone());
+            }
+        }
+
+        let _ = conn.execute(
+            "UPDATE review_documents SET hlc = ?1, field_clocks = ?2 WHERE id = ?3",
+            params![hlc, serialize_field_clocks(&clocks), doc_id],
+        );
+
+        let op = SyncOp {
+            op_id: random_uuid(),
+            device_id,
+            hlc,
+            ts: now_millis(),
+            payload: SyncEntityOp::ReviewDocumentUpsert {
+                uuid,
+                period_type,
+                period_start,
+                period_end,
+                title,
+                content_md,
+                tags_json,
+                created_at,
+                updated_at,
+                deleted_at,
+                field_clocks: clocks,
+            },
+        };
+        self.write_ops(conn, storage, &[op])
+    }
+
     pub fn emit_trade_tombstone_if_connected(
         &self,
         conn: &Connection,
@@ -1591,6 +1701,21 @@ impl VaultState {
                     emitted_ops += 1;
                 }
             }
+        }
+
+        // 7. Review Documents yang belum memiliki HLC
+        let pending_review_ids: Vec<i64> = {
+            let mut stmt = conn
+                .prepare("SELECT id FROM review_documents WHERE hlc IS NULL OR TRIM(hlc) = ''")
+                .map_err(|e| format!("Gagal query bootstrap review_documents: {}", e))?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, i64>(0))
+                .map_err(|e| format!("Gagal map bootstrap review_documents: {}", e))?;
+            rows.filter_map(Result::ok).collect()
+        };
+        for rid in pending_review_ids {
+            self.emit_review_document_to_storage(conn, storage, rid, false)?;
+            emitted_ops += 1;
         }
 
         Ok((emitted_ops, media_copied))
@@ -2715,6 +2840,189 @@ impl VaultState {
                 let _ = set_meta(conn, &format!("cred_hlc:{}", slot), &op.hlc);
                 Ok((true, false, true))
             }
+            SyncEntityOp::ReviewDocumentUpsert {
+                uuid,
+                period_type,
+                period_start,
+                period_end,
+                title,
+                content_md,
+                tags_json,
+                created_at,
+                updated_at,
+                deleted_at,
+                field_clocks,
+            } => {
+                let existing = conn
+                    .query_row(
+                        "SELECT id, period_type, period_start, period_end, title, content_md,
+                                tags_json, updated_at, deleted_at, hlc, field_clocks
+                         FROM review_documents WHERE uuid = ?1",
+                        params![uuid],
+                        |r| {
+                            Ok((
+                                r.get::<_, i64>(0)?,
+                                r.get::<_, String>(1)?,
+                                r.get::<_, Option<i64>>(2)?,
+                                r.get::<_, Option<i64>>(3)?,
+                                r.get::<_, String>(4)?,
+                                r.get::<_, String>(5)?,
+                                r.get::<_, String>(6)?,
+                                r.get::<_, i64>(7)?,
+                                r.get::<_, Option<i64>>(8)?,
+                                r.get::<_, Option<String>>(9)?,
+                                r.get::<_, Option<String>>(10)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|e| format!("Gagal baca review_document lokal: {}", e))?;
+
+                if let Some((
+                    doc_id,
+                    mut cur_pt,
+                    mut cur_ps,
+                    mut cur_pe,
+                    mut cur_title,
+                    mut cur_md,
+                    mut cur_tags,
+                    mut cur_upd,
+                    mut cur_del,
+                    cur_hlc,
+                    cur_fc_raw,
+                )) = existing
+                {
+                    let mut local_clocks = parse_field_clocks(cur_fc_raw);
+                    let mut changed = false;
+
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "period_type",
+                        cur_pt,
+                        period_type.clone()
+                    );
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "period_start",
+                        cur_ps,
+                        *period_start
+                    );
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "period_end",
+                        cur_pe,
+                        *period_end
+                    );
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "title",
+                        cur_title,
+                        title.clone()
+                    );
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "content_md",
+                        cur_md,
+                        content_md.clone()
+                    );
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "tags_json",
+                        cur_tags,
+                        tags_json.clone()
+                    );
+                    merge_lww_field!(
+                        field_clocks,
+                        op.hlc,
+                        local_clocks,
+                        cur_hlc,
+                        changed,
+                        "deleted_at",
+                        cur_del,
+                        *deleted_at
+                    );
+
+                    if !changed {
+                        return Ok((false, false, false));
+                    }
+                    cur_upd = cur_upd.max(*updated_at);
+                    let next_hlc = if is_hlc_newer(&op.hlc, cur_hlc.as_deref()) {
+                        op.hlc.clone()
+                    } else {
+                        cur_hlc.unwrap_or_else(|| op.hlc.clone())
+                    };
+
+                    conn.execute(
+                        "UPDATE review_documents SET
+                            period_type = ?1, period_start = ?2, period_end = ?3,
+                            title = ?4, content_md = ?5, tags_json = ?6,
+                            updated_at = ?7, deleted_at = ?8, hlc = ?9, field_clocks = ?10
+                         WHERE id = ?11",
+                        params![
+                            cur_pt,
+                            cur_ps,
+                            cur_pe,
+                            cur_title,
+                            cur_md,
+                            cur_tags,
+                            cur_upd,
+                            cur_del,
+                            next_hlc,
+                            serialize_field_clocks(&local_clocks),
+                            doc_id
+                        ],
+                    )
+                    .map_err(|e| format!("Gagal update review_document merge: {}", e))?;
+                    Ok((true, false, false))
+                } else {
+                    conn.execute(
+                        "INSERT INTO review_documents (
+                            uuid, period_type, period_start, period_end, title, content_md,
+                            tags_json, created_at, updated_at, deleted_at, hlc, field_clocks
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                        params![
+                            uuid,
+                            period_type,
+                            period_start,
+                            period_end,
+                            title,
+                            content_md,
+                            tags_json,
+                            created_at,
+                            updated_at,
+                            deleted_at,
+                            op.hlc,
+                            serialize_field_clocks(field_clocks)
+                        ],
+                    )
+                    .map_err(|e| format!("Gagal insert review_document dari Sync Vault: {}", e))?;
+                    Ok((true, false, false))
+                }
+            }
         }
     }
 }
@@ -3255,6 +3563,82 @@ mod tests {
                 .unwrap(),
             png_bytes
         );
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn test_two_device_sync_review_documents_lww_and_tombstone() {
+        use crate::db::repositories::reviews::{
+            create_review_document, delete_review_document, list_review_documents,
+            update_review_document,
+        };
+        use crate::models::{CreateReviewDocumentPayload, UpdateReviewDocumentPayload};
+
+        let temp_root = std::env::temp_dir().join(format!(
+            "nitirekso-vault-review-test-{}",
+            rand::random::<u32>()
+        ));
+        let vault_dir = temp_root.join("vault");
+        let storage = FsVaultStorage::new(vault_dir.clone());
+        let (mut conn_pc, path_pc, vault_pc) = setup_device_db(&temp_root, "pc");
+        let (mut conn_hp, path_hp, vault_hp) = setup_device_db(&temp_root, "hp");
+
+        let created = create_review_document(
+            &conn_pc,
+            &CreateReviewDocumentPayload {
+                period_type: "weekly".to_string(),
+                period_start: Some(1733529600000),
+                period_end: Some(1734134399999),
+                title: "Evaluasi Pekan 50".to_string(),
+                content_md: "## Highlight\nDisiplin SL bagus.".to_string(),
+                tags: Some(vec!["disiplin".to_string()]),
+            },
+        )
+        .unwrap();
+
+        vault_pc
+            .connect_with_storage(&mut conn_pc, &path_pc, &storage, vault_dir.to_str().unwrap(), "pass123")
+            .unwrap();
+        vault_hp
+            .connect_with_storage(&mut conn_hp, &path_hp, &storage, vault_dir.to_str().unwrap(), "pass123")
+            .unwrap();
+
+        let hp_docs = list_review_documents(&conn_hp, None).unwrap();
+        assert_eq!(hp_docs.len(), 1);
+        assert_eq!(hp_docs[0].uuid, created.uuid);
+        assert_eq!(hp_docs[0].title, "Evaluasi Pekan 50");
+
+        // Update dari HP lalu sinkron ke PC
+        update_review_document(
+            &conn_hp,
+            hp_docs[0].id,
+            &UpdateReviewDocumentPayload {
+                period_type: None,
+                period_start: None,
+                period_end: None,
+                title: Some("Evaluasi Pekan 50 (Revisi HP)".to_string()),
+                content_md: None,
+                tags: None,
+            },
+        )
+        .unwrap();
+        vault_hp
+            .emit_review_document_if_connected(&conn_hp, hp_docs[0].id)
+            .unwrap();
+
+        vault_pc.run_device_sync_now(&mut conn_pc, &path_pc).unwrap();
+        let pc_docs = list_review_documents(&conn_pc, None).unwrap();
+        assert_eq!(pc_docs[0].title, "Evaluasi Pekan 50 (Revisi HP)");
+
+        // Hapus dari PC -> tombstone ikut ke HP
+        delete_review_document(&conn_pc, created.id).unwrap();
+        vault_pc
+            .emit_review_document_if_connected(&conn_pc, created.id)
+            .unwrap();
+
+        vault_hp.run_device_sync_now(&mut conn_hp, &path_hp).unwrap();
+        assert!(list_review_documents(&conn_hp, None).unwrap().is_empty());
 
         let _ = fs::remove_dir_all(&temp_root);
     }
