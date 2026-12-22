@@ -61,6 +61,63 @@ pub struct JournalAnalysisResult {
     pub metrics: Option<Vec<MetricItem>>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParseTradePlanRequest {
+    pub raw_text: String,
+    #[serde(default)]
+    pub checklist_labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiParsedPriceCandidate {
+    pub id: String,
+    pub label: String,
+    pub price: f64,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChecklistEval {
+    pub label: String,
+    pub checked: bool,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiParsedTradePlan {
+    #[serde(default)]
+    pub symbol: Option<String>,
+    #[serde(default)]
+    pub direction: Option<String>,
+    #[serde(default)]
+    pub entries: Vec<AiParsedPriceCandidate>,
+    #[serde(default)]
+    pub stop_loss: Option<f64>,
+    #[serde(default)]
+    pub stop_loss_note: Option<String>,
+    #[serde(default)]
+    pub targets: Vec<AiParsedPriceCandidate>,
+    #[serde(default)]
+    pub setup_tag: Option<String>,
+    #[serde(default)]
+    pub status_setup: Option<String>,
+    #[serde(default)]
+    pub confidence_level: Option<String>,
+    #[serde(default)]
+    pub structured_thesis: Option<String>,
+    #[serde(default)]
+    pub suggested_tags: Vec<String>,
+    #[serde(default)]
+    pub checklist_evaluations: Vec<AiChecklistEval>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
 pub fn get_ai_config(conn: &Connection) -> AiConfigStatus {
     let model = get_setting(conn, "aiModel")
         .unwrap_or_else(|_| Some(json!(DEFAULT_MODEL)))
@@ -259,6 +316,154 @@ pub async fn analyze_journal(
 ) -> Result<JournalAnalysisResult, String> {
     let ctx = prepare_analysis(conn, filter, options)?;
     execute_analysis(ctx).await
+}
+
+/// Menyiapkan kredensial dan konfigurasi AI untuk parsing teks rencana trading.
+/// Hanya membaca konfigurasi AI, tanpa mengambil saldo, riwayat trade, atau P&L.
+pub fn prepare_plan_parse(conn: &Connection) -> Result<(String, String, String), String> {
+    let api_key = load_ai_api_key().ok_or_else(|| {
+        "API key AI belum dikonfigurasi. Atur di Settings -> Jurnal & AI terlebih dahulu."
+            .to_string()
+    })?;
+
+    let config = get_ai_config(conn);
+    let model = config.model.unwrap_or_else(|| DEFAULT_MODEL.to_string());
+    let base_url = config.base_url.unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+    Ok((api_key, model, base_url))
+}
+
+/// Menyusun prompt ekstraksi rencana trading yang ketat.
+/// Prinsip privasi: hanya mengirim `raw_text` yang ditempel user dan `checklist_labels` aktif.
+pub fn build_plan_parse_prompt(req: &ParseTradePlanRequest) -> String {
+    let checklist_json =
+        serde_json::to_string_pretty(&req.checklist_labels).unwrap_or_else(|_| "[]".to_string());
+
+    format!(
+        r#"Anda adalah parser rencana trading kripto futures yang akurat dan jujur.
+Ekstrak informasi dari teks rencana trading berikut menjadi JSON murni sesuai skema.
+
+Aturan wajib:
+1. Kembalikan HANYA JSON valid tanpa narasi tambahan di luar JSON.
+2. Jangan mengarang angka harga, simbol, atau arah yang tidak ada di teks. Gunakan null jika tidak ditemukan.
+3. Normalisasi `direction` hanya menjadi "long", "short", atau null.
+4. Untuk setiap item di `checklistLabels`, kembalikan evaluasi jujur di `checklistEvaluations`:
+   - Set `checked: true` HANYA jika teks memberikan bukti eksplisit bahwa aturan terpenuhi.
+   - Set `checked: false` jika tidak ada bukti, bertentangan (mis. masih Hard Filter / news besar), atau perlu cek manual.
+5. Hindari karakter em dash (U+2014).
+
+DAFTAR CHECKLIST AKTIF:
+{checklist_json}
+
+TEKS RENCANA TRADING:
+\"\"\"
+{raw_text}
+\"\"\"
+
+Skema JSON wajib:
+{{
+  "symbol": "BTCUSDT atau null",
+  "direction": "long | short | null",
+  "entries": [{{"id": "E1", "label": "Entry 1", "price": 0.0, "note": "opsional atau null"}}],
+  "stopLoss": 0.0,
+  "stopLossNote": "opsional atau null",
+  "targets": [{{"id": "TP1", "label": "TP1", "price": 0.0, "note": "opsional atau null"}}],
+  "setupTag": "nama setup atau null",
+  "statusSetup": "mis. PENDING atau null",
+  "confidenceLevel": "mis. Low (2/5) atau null",
+  "structuredThesis": "ringkasan tesis rapi dalam Bahasa Indonesia tanpa em dash",
+  "suggestedTags": ["SMC", "Pending"],
+  "checklistEvaluations": [{{"label": "label persis dari daftar", "checked": false, "reason": "alasan singkat"}}],
+  "warnings": ["peringatan bila ada data hilang atau hard filter"]
+}}"#,
+        checklist_json = checklist_json,
+        raw_text = req.raw_text.trim()
+    )
+}
+
+/// Mengganti karakter em dash (`U+2014`) menjadi tanda koma tanpa menyisakan spasi ganda.
+fn sanitize_em_dash(text: &str) -> String {
+    let mut out = text.replace(" \u{2014} ", ", ");
+    out = out.replace(" \u{2014}", ", ");
+    out = out.replace("\u{2014} ", ", ");
+    out = out.replace('\u{2014}', ", ");
+    out
+}
+
+/// Membersihkan fence markdown dan memvalidasi deserialisasi hasil JSON parsing rencana trading.
+pub fn parse_trade_plan_ai_response(content: &str) -> Result<AiParsedTradePlan, String> {
+    let clean_json = extract_json_from_content(content);
+    let mut parsed: AiParsedTradePlan = serde_json::from_str(&clean_json)
+        .map_err(|e| format!("Respons AI tidak sesuai skema JSON rencana trading: {}", e))?;
+
+    parsed.direction = parsed.direction.and_then(|d| match d.trim().to_lowercase().as_str() {
+        "long" | "bullish" | "buy" => Some("long".to_string()),
+        "short" | "bearish" | "sell" => Some("short".to_string()),
+        _ => None,
+    });
+
+    parsed.symbol = parsed
+        .symbol
+        .map(|s| s.trim().to_uppercase().replace(['/', '-', ' '], ""))
+        .filter(|s| !s.is_empty());
+
+    parsed
+        .entries
+        .retain(|e| e.price.is_finite() && e.price > 0.0);
+    parsed
+        .targets
+        .retain(|t| t.price.is_finite() && t.price > 0.0);
+
+    for entry in &mut parsed.entries {
+        entry.label = sanitize_em_dash(&entry.label);
+        entry.note = entry.note.as_deref().map(sanitize_em_dash);
+    }
+    for target in &mut parsed.targets {
+        target.label = sanitize_em_dash(&target.label);
+        target.note = target.note.as_deref().map(sanitize_em_dash);
+    }
+
+    if let Some(sl) = parsed.stop_loss {
+        if !sl.is_finite() || sl <= 0.0 {
+            parsed.stop_loss = None;
+        }
+    }
+
+    parsed.stop_loss_note = parsed.stop_loss_note.as_deref().map(sanitize_em_dash);
+    parsed.setup_tag = parsed.setup_tag.as_deref().map(sanitize_em_dash);
+    parsed.status_setup = parsed.status_setup.as_deref().map(sanitize_em_dash);
+    parsed.confidence_level = parsed.confidence_level.as_deref().map(sanitize_em_dash);
+    parsed.structured_thesis = parsed.structured_thesis.as_deref().map(sanitize_em_dash);
+    for item in &mut parsed.checklist_evaluations {
+        item.reason = sanitize_em_dash(&item.reason);
+    }
+    for w in &mut parsed.warnings {
+        *w = sanitize_em_dash(w);
+    }
+
+    Ok(parsed)
+}
+
+pub async fn execute_plan_parse(
+    api_key: String,
+    model: String,
+    base_url: String,
+    req: ParseTradePlanRequest,
+) -> Result<AiParsedTradePlan, String> {
+    if req.raw_text.trim().is_empty() {
+        return Err("Teks rencana trading masih kosong.".to_string());
+    }
+
+    log::info!(
+        "[ai] Parsing trade plan ({} karakter, {} checklist) dengan model '{}' di '{}'",
+        req.raw_text.len(),
+        req.checklist_labels.len(),
+        model,
+        base_url
+    );
+
+    let prompt = build_plan_parse_prompt(&req);
+    let response_text = call_openai(&api_key, &model, &base_url, &prompt).await?;
+    parse_trade_plan_ai_response(&response_text)
 }
 
 pub fn build_prompt(trades: &[TradeDetail], options: &AnalyzeJournalOptions) -> String {
@@ -702,6 +907,68 @@ Semoga bermanfaat!"#;
         );
         assert!(ok_update.is_ok());
         assert_eq!(get_ai_config(&conn).model.as_deref(), Some("deepseek-chat"));
+    }
+
+    #[test]
+    fn test_parse_trade_plan_ai_response_strips_fence_and_sanitizes() {
+        let raw = r#"Berikut hasil ekstraksi:
+```json
+{
+  "symbol": "btc/usdt",
+  "direction": "Bearish",
+  "entries": [
+    {"id": "E1", "label": "Entry 1", "price": 65000.5, "note": "FVG"},
+    {"id": "BAD", "label": "Invalid", "price": -10, "note": null}
+  ],
+  "stopLoss": 66200.0,
+  "stopLossNote": "di atas swing high",
+  "targets": [
+    {"id": "TP1", "label": "TP1", "price": 63000.0, "note": null},
+    {"id": "TP2", "label": "TP2", "price": 61500.0, "note": "DOL"}
+  ],
+  "setupTag": "Sweep — Pullback",
+  "statusSetup": "PENDING",
+  "confidenceLevel": "Low (2/5)",
+  "structuredThesis": "Short setelah sweep — konfirmasi M5",
+  "suggestedTags": ["SMC", "Pending"],
+  "checklistEvaluations": [
+    {"label": "Stop loss ada", "checked": true, "reason": "SL 66200 tercantum — valid"}
+  ],
+  "warnings": ["Hard Filter aktif — tunggu Q1"]
+}
+```"#;
+
+        let parsed = parse_trade_plan_ai_response(raw).unwrap();
+        assert_eq!(parsed.symbol.as_deref(), Some("BTCUSDT"));
+        assert_eq!(parsed.direction.as_deref(), Some("short"));
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].price, 65000.5);
+        assert_eq!(parsed.stop_loss, Some(66200.0));
+        assert_eq!(parsed.targets.len(), 2);
+        assert_eq!(parsed.setup_tag.as_deref(), Some("Sweep, Pullback"));
+        assert_eq!(
+            parsed.structured_thesis.as_deref(),
+            Some("Short setelah sweep, konfirmasi M5")
+        );
+        assert_eq!(parsed.checklist_evaluations.len(), 1);
+        assert!(parsed.checklist_evaluations[0].checked);
+        assert_eq!(
+            parsed.checklist_evaluations[0].reason,
+            "SL 66200 tercantum, valid"
+        );
+        assert_eq!(parsed.warnings[0], "Hard Filter aktif, tunggu Q1");
+    }
+
+    #[test]
+    fn test_build_plan_parse_prompt_contains_only_plan_and_checklist() {
+        let prompt = build_plan_parse_prompt(&ParseTradePlanRequest {
+            raw_text: "BTCUSDT short entry 65000 SL 66000 TP 62000".to_string(),
+            checklist_labels: vec!["SL terisi".to_string()],
+        });
+        assert!(prompt.contains("BTCUSDT short entry 65000 SL 66000 TP 62000"));
+        assert!(prompt.contains("SL terisi"));
+        assert!(!prompt.contains("realizedPnl"));
+        assert!(!prompt.contains("feeTotal"));
     }
 }
 

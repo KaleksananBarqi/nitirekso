@@ -12,6 +12,24 @@ pub const DEFAULT_CHECKLIST_TEMPLATE: &[&str] = &[
     "Stop loss sudah ditentukan sebelum entry",
 ];
 
+/// Membaca template checklist dari tabel `settings` (key `checklistTemplate`).
+/// Jika key tersimpan sebagai array JSON, nilai tersebut dihormati apa adanya
+/// termasuk array kosong `[]` ketika user sengaja mengosongkan template.
+/// Jika belum pernah diset atau tipe tidak valid, kembalikan template default.
+pub fn resolve_checklist_template(conn: &Connection) -> Vec<String> {
+    match crate::db::repositories::settings::get_setting(conn, "checklistTemplate") {
+        Ok(Some(serde_json::Value::Array(items))) => items
+            .into_iter()
+            .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => DEFAULT_CHECKLIST_TEMPLATE
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+    }
+}
+
 pub fn normalize_tag_name(raw: &str) -> String {
     let mut val = raw.trim();
     while val.starts_with('#') {
@@ -513,7 +531,8 @@ fn write_journal_tx(
             ])?;
         }
     } else if journal.is_none() {
-        // Jika pembuatan baru tanpa checklist, isi dengan template default
+        // Jika pembuatan baru tanpa jurnal/checklist, isi dengan template aktif dari settings
+        let template = resolve_checklist_template(tx);
         tx.execute(
             "DELETE FROM journal_checklist WHERE trade_id = ?",
             params![trade_id],
@@ -521,7 +540,7 @@ fn write_journal_tx(
         let mut insert_stmt = tx.prepare(
             "INSERT INTO journal_checklist (trade_id, label, checked, sort_order) VALUES (?, ?, ?, ?)",
         )?;
-        for (idx, label) in DEFAULT_CHECKLIST_TEMPLATE.iter().enumerate() {
+        for (idx, label) in template.iter().enumerate() {
             insert_stmt.execute(params![trade_id, label, 0, idx as i64])?;
         }
     }
@@ -751,10 +770,7 @@ pub fn get_trade_meta(conn: &Connection) -> Result<TradeMeta> {
         |r| r.get(0),
     )?;
 
-    let checklist_template = DEFAULT_CHECKLIST_TEMPLATE
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let checklist_template = resolve_checklist_template(conn);
 
     Ok(TradeMeta {
         symbols,
@@ -905,5 +921,74 @@ mod tests {
             count_screenshot_references(&conn, "shared-chart.png", src_id).unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn test_checklist_template_reads_settings_and_respects_empty_array() {
+        use crate::db::repositories::settings::set_settings;
+        use serde_json::json;
+
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+
+        // 1. Belum diset -> mengembalikan default
+        let default_meta = get_trade_meta(&conn).unwrap();
+        assert_eq!(
+            default_meta.checklist_template,
+            DEFAULT_CHECKLIST_TEMPLATE
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+        );
+
+        // 2. Diset kustom -> mengembalikan template kustom
+        set_settings(
+            &conn,
+            &json!({
+                "checklistTemplate": ["  Cek HTF bias  ", "", "RR minimal 1:2"]
+            }),
+        )
+        .unwrap();
+        let custom_meta = get_trade_meta(&conn).unwrap();
+        assert_eq!(
+            custom_meta.checklist_template,
+            vec!["Cek HTF bias".to_string(), "RR minimal 1:2".to_string()]
+        );
+
+        // 3. create_trade tanpa journal/checklist menggunakan template kustom dari settings
+        let tid = create_trade(
+            &mut conn,
+            &sample_trade_input("ETHUSDT", 3000.0),
+            None,
+            None,
+        )
+        .unwrap();
+        let detail = get_trade(&conn, tid).unwrap().unwrap();
+        let labels: Vec<String> = detail.checklist.into_iter().map(|c| c.label).collect();
+        assert_eq!(
+            labels,
+            vec!["Cek HTF bias".to_string(), "RR minimal 1:2".to_string()]
+        );
+
+        // 4. Diset array kosong -> tetap dihormati sebagai []
+        set_settings(
+            &conn,
+            &json!({
+                "checklistTemplate": []
+            }),
+        )
+        .unwrap();
+        let empty_meta = get_trade_meta(&conn).unwrap();
+        assert!(empty_meta.checklist_template.is_empty());
+
+        let tid_empty = create_trade(
+            &mut conn,
+            &sample_trade_input("SOLUSDT", 150.0),
+            None,
+            None,
+        )
+        .unwrap();
+        let detail_empty = get_trade(&conn, tid_empty).unwrap().unwrap();
+        assert!(detail_empty.checklist.is_empty());
     }
 }

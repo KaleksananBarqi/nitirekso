@@ -1,8 +1,8 @@
 use crate::ai::{
-    delete_ai_config as ai_delete, execute_analysis, execute_connection_test,
-    get_ai_config as ai_get, prepare_analysis, prepare_connection_test, save_ai_config as ai_save,
-    AiConfigPayload, AiConfigStatus, AiConnectionTestResult, AnalyzeJournalOptions,
-    JournalAnalysisResult,
+    delete_ai_config as ai_delete, execute_analysis, execute_connection_test, execute_plan_parse,
+    get_ai_config as ai_get, prepare_analysis, prepare_connection_test, prepare_plan_parse,
+    save_ai_config as ai_save, AiConfigPayload, AiConfigStatus, AiConnectionTestResult,
+    AiParsedTradePlan, AnalyzeJournalOptions, JournalAnalysisResult, ParseTradePlanRequest,
 };
 use crate::credentials::make_key_hint;
 use crate::db::DbState;
@@ -107,6 +107,25 @@ pub async fn analyze_journal(
     };
 
     match execute_analysis(ctx).await {
+        Ok(res) => Ok(MutationResult::success(res)),
+        Err(err) => Ok(MutationResult::fail(err)),
+    }
+}
+
+#[tauri::command]
+pub async fn parse_trade_plan_with_ai(
+    db: State<'_, DbState>,
+    payload: ParseTradePlanRequest,
+) -> Result<MutationResult<AiParsedTradePlan>, ()> {
+    let (api_key, model, base_url) = {
+        let conn = db.conn.lock().unwrap();
+        match prepare_plan_parse(&conn) {
+            Ok(tuple) => tuple,
+            Err(e) => return Ok(MutationResult::fail(e)),
+        }
+    };
+
+    match execute_plan_parse(api_key, model, base_url, payload).await {
         Ok(res) => Ok(MutationResult::success(res)),
         Err(err) => Ok(MutationResult::fail(err)),
     }

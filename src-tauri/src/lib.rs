@@ -130,6 +130,7 @@ pub fn run() {
             delete_ai_config,
             test_ai_connection,
             analyze_journal,
+            parse_trade_plan_with_ai,
             export_journal,
             list_review_documents,
             get_review_document,

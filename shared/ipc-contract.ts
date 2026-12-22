@@ -66,6 +66,7 @@ export const IPC_CHANNELS = {
 
     // --- AI (fitur 6) ---
     analyzeJournal: 'journal:analyze',
+    parseTradePlan: 'plan:parseWithAi',
     aiConfigStatus: 'ai:configStatus',
     aiConfigSave: 'ai:configSave',
     aiConfigDelete: 'ai:configDelete',
@@ -412,6 +413,40 @@ export interface AiConfigStatus {
     keyHint: string | null
 }
 
+export interface ParseTradePlanRequest {
+    rawText: string
+    checklistLabels: string[]
+}
+
+export interface AiParsedPriceCandidate {
+    id: string
+    label: string
+    price: number
+    note?: string | null
+}
+
+export interface AiChecklistEval {
+    label: string
+    checked: boolean
+    reason: string
+}
+
+export interface AiParsedTradePlan {
+    symbol: string | null
+    direction: TradeDirection | null
+    entries: AiParsedPriceCandidate[]
+    stopLoss: number | null
+    stopLossNote: string | null
+    targets: AiParsedPriceCandidate[]
+    setupTag: string | null
+    statusSetup: string | null
+    confidenceLevel: string | null
+    structuredThesis: string | null
+    suggestedTags: string[]
+    checklistEvaluations: AiChecklistEval[]
+    warnings: string[]
+}
+
 export interface AppUpdateInfo {
     hasUpdate: boolean
     currentVersion: string
@@ -559,6 +594,9 @@ export interface PreloadApi {
         filter?: TradeFilterPayload,
         options?: AnalyzeJournalOptions
     ): Promise<MutationResult<JournalAnalysisResult>>
+    parseTradePlanWithAi(
+        payload: ParseTradePlanRequest
+    ): Promise<MutationResult<AiParsedTradePlan>>
 
     // --- Kredensial (Fase 2) ---
     getCredentialStatuses(): Promise<CredentialStatusPayload[]>

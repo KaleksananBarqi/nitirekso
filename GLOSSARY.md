@@ -45,3 +45,13 @@ _Avoid_: skema warna, color scheme
 **Arekan Localization**:
 Sistem pelokalan 3 bahasa aplikasi dengan Basa Jawa Ngoko Arekan (`jv`) sebagai bahasa bawaan, disertai Bahasa Indonesia (`id`) dan English (`en`), sambil mempertahankan istilah trading teknis baku.
 _Avoid_: terjemahan manual, hardcoded copy
+
+## Jurnal & Rencana Trading
+
+**Trade Plan Import**:
+Alur ekstraksi parameter rencana trading (arah, kandidat entry, stop loss, multi-target, tesis, tag, dan rekomendasi checklist) dari teks Markdown atau catatan singkat ke dalam formulir `TradeEditor` tanpa menimpa data eksekusi Exchange Sync.
+_Avoid_: parser hasil trade, auto-trade, pre-trade database
+
+**Checklist Template**:
+Daftar aturan disiplin kustom milik pengguna yang disimpan pada pengaturan aplikasi, tersinkronisasi melalui Sync Vault, dan dimuat otomatis pada trade baru serta trade hasil Exchange Sync yang belum pernah dijurnal.
+_Avoid_: checklist default keras, daftar tugas global

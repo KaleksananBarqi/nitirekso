@@ -12,6 +12,7 @@ import type {
     AiConfigPayload,
     AiConfigStatus,
     AiConnectionTestResult,
+    AiParsedTradePlan,
     AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
@@ -37,6 +38,7 @@ import type {
     MediaSaveMode,
     MediaUploadPayload,
     MutationResult,
+    ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
     ReviewDocumentExportFormat,
@@ -690,6 +692,16 @@ export class NativeTauriAdapter implements IpcClient {
                 'analyze_journal',
                 { filter, options },
                 'AI_ANALYZE_JOURNAL_FAILED'
+            )
+        },
+
+        parseTradePlanWithAi: async (
+            payload: ParseTradePlanRequest
+        ): Promise<AppResult<AiParsedTradePlan>> => {
+            return await invokeMutation<AiParsedTradePlan>(
+                'parse_trade_plan_with_ai',
+                { payload },
+                'AI_PARSE_PLAN_FAILED'
             )
         },
     }

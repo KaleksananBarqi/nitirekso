@@ -154,6 +154,8 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
         testAiConnection: async (payload) => toMutation(await client.ai.testConnection(payload)),
         analyzeJournal: async (filter, options) =>
             toMutation(await client.ai.analyzeJournal(filter, options)),
+        parseTradePlanWithAi: async (payload) =>
+            toMutation(await client.ai.parseTradePlanWithAi(payload)),
 
         // --- Domain Logs / Debugging ---
         getLogs: async (limit) => toMutation(await client.system.getLogs(limit)),

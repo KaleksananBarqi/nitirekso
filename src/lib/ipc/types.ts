@@ -9,9 +9,12 @@
 import type {
     AccountBalance,
     AiAnalysisFocus,
+    AiChecklistEval,
     AiConfigPayload,
     AiConfigStatus,
     AiConnectionTestResult,
+    AiParsedPriceCandidate,
+    AiParsedTradePlan,
     AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
@@ -36,6 +39,7 @@ import type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
     ReviewDocumentExportFormat,
@@ -59,9 +63,12 @@ import type {
 export type {
     AccountBalance,
     AiAnalysisFocus,
+    AiChecklistEval,
     AiConfigPayload,
     AiConfigStatus,
     AiConnectionTestResult,
+    AiParsedPriceCandidate,
+    AiParsedTradePlan,
     AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
@@ -86,6 +93,7 @@ export type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
     ReviewDocumentExportFormat,
@@ -326,6 +334,8 @@ export interface AiClient {
         filter?: TradeFilterPayload,
         options?: AnalyzeJournalOptions
     ): Promise<AppResult<JournalAnalysisResult>>
+    /** Mem-parsing teks rencana trading menggunakan endpoint AI terkonfigurasi. */
+    parseTradePlanWithAi(payload: ParseTradePlanRequest): Promise<AppResult<AiParsedTradePlan>>
 }
 
 /**

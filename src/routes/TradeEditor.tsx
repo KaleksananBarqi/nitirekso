@@ -16,6 +16,10 @@ import {
 import type { TradeSavePayload, TradeMeta } from '@shared/ipc-contract'
 import { Button, Card, CardHeader, ErrorNote, Field, NumberInput, Select, TextArea, TextInput } from '../components/ui'
 import { CopyJournalModal } from '../components/CopyJournalModal'
+import {
+    ImportTradePlanModal,
+    type ImportTradePlanApplyPayload
+} from '../components/ImportTradePlanModal'
 import { useI18n } from '../lib/i18n'
 import { fromDateTimeLocalInput, formatR, toDateTimeLocalInput } from '../lib/format'
 import { cn } from '../lib/utils'
@@ -113,8 +117,16 @@ function emptyForm(now: number, checklistTemplate: string[]): FormState {
     }
 }
 
-function toFormState(detail: TradeDetail): FormState {
+function toFormState(detail: TradeDetail, checklistTemplate: string[]): FormState {
     const { trade, journal, plannedRisk, checklist, tags } = detail
+    // Untuk trade Exchange Sync yang belum pernah dijurnal (journal === null & checklist kosong),
+    // muat template checklist aktif. Trade yang sudah pernah dijurnal mempertahankan checklist
+    // tersimpan apa adanya (termasuk bila sengaja dikosongkan).
+    const initialChecklist =
+        checklist.length === 0 && journal === null
+            ? checklistTemplate.map((label) => ({ label, checked: false }))
+            : checklist.map((item) => ({ label: item.label, checked: item.checked }))
+
     return {
         exchange: trade.exchange,
         symbol: trade.symbol,
@@ -136,9 +148,7 @@ function toFormState(detail: TradeDetail): FormState {
         postTradeReview: journal?.postTradeReview ?? '',
         emotionTag: journal?.emotionTag ?? '',
         executionGrade: journal?.executionGrade ?? null,
-        // Checklist dari trade TERSIMPAN apa adanya. Template hanya dipakai untuk
-        // trade baru — mengubah template tidak boleh mengubah riwayat trade lama.
-        checklist: checklist.map((item) => ({ label: item.label, checked: item.checked })),
+        checklist: initialChecklist,
 
         plannedStop: plannedRisk?.plannedStop ?? null,
         plannedTarget: plannedRisk?.plannedTarget ?? null,
@@ -187,17 +197,33 @@ export function TradeEditor({
 }: TradeEditorProps): React.JSX.Element {
     const { t } = useI18n()
     const checklistTemplate = meta?.checklistTemplate ?? []
+    const checklistTemplateKey = checklistTemplate.join('\u0000')
     const [form, setForm] = useState<FormState>(() =>
-        detail ? toFormState(detail) : emptyForm(Date.now(), checklistTemplate)
+        detail
+            ? toFormState(detail, checklistTemplate)
+            : emptyForm(Date.now(), checklistTemplate)
     )
     const [revealNominal, setRevealNominal] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [copySource, setCopySource] = useState<TradeDetail | null>(null)
     const [copyBanner, setCopyBanner] = useState<string | null>(null)
+    const [importOpen, setImportOpen] = useState(false)
+    const [importBanner, setImportBanner] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
     const isNominalMasked = Boolean(hidePnl && !revealNominal)
+    const isExchangeSynced = detail !== null && detail.trade.exchange !== 'manual'
+    const hasExistingJournal = Boolean(
+        form.preTradeThesis.trim() || form.setupTag.trim() || form.tagsInput.trim()
+    )
+    const activeChecklistLabels = useMemo(
+        () =>
+            form.checklist.length > 0
+                ? form.checklist.map((item) => item.label)
+                : checklistTemplate,
+        [form.checklist, checklistTemplateKey]
+    )
 
     // Muat ulang form saat trade yang diedit berubah, ditambah defensive fetch detail penuh.
     useEffect(() => {
@@ -207,19 +233,32 @@ export function TradeEditor({
             setError(null)
             return
         }
-        setForm(toFormState(detail))
+        setForm(toFormState(detail, checklistTemplate))
         setError(null)
 
         let isCurrent = true
         void window.api.getTrade(detail.trade.id).then((fullTrade) => {
             if (isCurrent && fullTrade) {
-                setForm(toFormState(fullTrade))
+                setForm(toFormState(fullTrade, checklistTemplate))
             }
         })
         return () => {
             isCurrent = false
         }
     }, [detail?.trade.id])
+
+    // Sinkronkan template checklist bila meta selesai dimuat asinkron dan trade belum pernah dijurnal.
+    useEffect(() => {
+        if (checklistTemplate.length === 0) return
+        if (detail && detail.journal !== null) return
+        setForm((prev) => {
+            if (prev.checklist.length > 0) return prev
+            return {
+                ...prev,
+                checklist: checklistTemplate.map((label) => ({ label, checked: false }))
+            }
+        })
+    }, [detail?.trade.id, detail?.journal, checklistTemplateKey])
 
     // Fitur 1: Muat preview screenshot saat form punya screenshotPath.
     useEffect(() => {
@@ -240,6 +279,128 @@ export function TradeEditor({
 
     const update = <K extends keyof FormState>(key: K, value: FormState[K]): void => {
         setForm((prev) => ({ ...prev, [key]: value }))
+    }
+
+    /**
+     * Memuat ulang checklist dari template aktif di Settings sambil mempertahankan
+     * status centang untuk label yang identik (case-insensitive).
+     */
+    function handleLoadChecklistTemplate(): void {
+        if (checklistTemplate.length === 0) return
+        setForm((prev) => {
+            const existingMap = new Map<string, boolean>()
+            for (const item of prev.checklist) {
+                existingMap.set(item.label.trim().toLowerCase(), item.checked)
+            }
+            return {
+                ...prev,
+                checklist: checklistTemplate.map((label) => ({
+                    label,
+                    checked: existingMap.get(label.trim().toLowerCase()) ?? false
+                }))
+            }
+        })
+    }
+
+    /**
+     * Menerapkan hasil parsing rencana trading ke form tanpa menimpa data eksekusi Exchange Sync.
+     */
+    function handleApplyImportedPlan(payload: ImportTradePlanApplyPayload): void {
+        setForm((prev) => {
+            const nextSymbol =
+                !isExchangeSynced && payload.symbol && prev.symbol.trim() === ''
+                    ? payload.symbol
+                    : prev.symbol
+            const nextDirection =
+                !isExchangeSynced && !detail && payload.direction
+                    ? payload.direction
+                    : prev.direction
+            const nextEntryPrice =
+                !isExchangeSynced && prev.entryPrice === null && payload.selectedEntryPrice !== null
+                    ? payload.selectedEntryPrice
+                    : prev.entryPrice
+
+            const nextPlannedStop =
+                payload.stopLoss !== null ? payload.stopLoss : prev.plannedStop
+            const nextPlannedTarget =
+                payload.selectedTargetPrice !== null
+                    ? payload.selectedTargetPrice
+                    : prev.plannedTarget
+
+            let nextRiskAmount = prev.riskAmount
+            if (
+                nextEntryPrice !== null &&
+                nextPlannedStop !== null &&
+                prev.size !== null &&
+                (payload.stopLoss !== null || nextEntryPrice !== prev.entryPrice)
+            ) {
+                nextRiskAmount = Math.abs(nextEntryPrice - nextPlannedStop) * prev.size
+            }
+
+            const isReplace = payload.journalMergeMode === 'replace'
+            const nextSetupTag =
+                payload.setupTag && payload.setupTag.trim() !== ''
+                    ? isReplace || prev.setupTag.trim() === ''
+                        ? payload.setupTag.trim()
+                        : prev.setupTag
+                    : prev.setupTag
+
+            let nextThesis = prev.preTradeThesis
+            if (payload.thesisText.trim() !== '') {
+                nextThesis =
+                    isReplace || prev.preTradeThesis.trim() === ''
+                        ? payload.thesisText.trim()
+                        : `${prev.preTradeThesis.trim()}\n\n${payload.thesisText.trim()}`
+            }
+
+            let nextTagsInput = prev.tagsInput
+            if (payload.selectedTags.length > 0) {
+                if (isReplace || prev.tagsInput.trim() === '') {
+                    nextTagsInput = payload.selectedTags.join(' ')
+                } else {
+                    const merged = parseTags(
+                        `${prev.tagsInput} ${payload.selectedTags.join(' ')}`
+                    )
+                    nextTagsInput = merged.join(' ')
+                }
+            }
+
+            // Perbarui status centang tanpa menghapus item checklist yang sudah ada
+            const checkMap = new Map<string, boolean>()
+            for (const rec of payload.checklistChecks) {
+                checkMap.set(rec.label.trim().toLowerCase(), rec.checked)
+            }
+            const nextChecklist =
+                prev.checklist.length > 0
+                    ? prev.checklist.map((item) => {
+                          const key = item.label.trim().toLowerCase()
+                          if (checkMap.has(key)) {
+                              return { ...item, checked: Boolean(checkMap.get(key)) }
+                          }
+                          return item
+                      })
+                    : checklistTemplate.map((label) => ({
+                          label,
+                          checked: Boolean(checkMap.get(label.trim().toLowerCase()))
+                      }))
+
+            return {
+                ...prev,
+                symbol: nextSymbol,
+                direction: nextDirection,
+                entryPrice: nextEntryPrice,
+                plannedStop: nextPlannedStop,
+                plannedTarget: nextPlannedTarget,
+                riskAmount: nextRiskAmount,
+                setupTag: nextSetupTag,
+                preTradeThesis: nextThesis,
+                tagsInput: nextTagsInput,
+                checklist: nextChecklist
+            }
+        })
+
+        setImportBanner(t('tradeEditor.importPlan.appliedBanner'))
+        setTimeout(() => setImportBanner(null), 4000)
     }
 
     /**
@@ -448,6 +609,14 @@ export function TradeEditor({
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                        variant="outline"
+                        className="min-h-11 sm:min-h-9"
+                        onClick={() => setImportOpen(true)}
+                        disabled={saving}
+                    >
+                        {t('tradeEditor.importPlan.button')}
+                    </Button>
                     {detail && trades.length > 1 && (
                         <Button
                             variant="outline"
@@ -635,7 +804,18 @@ export function TradeEditor({
                     <Card>
                         <CardHeader
                             title="Rencana Risiko"
-                            description="Opsional. Tanpa stop loss, R-multiple bernilai kosong — bukan nol."
+                            description={t('tradeEditor.riskPlan.description')}
+                            action={
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="min-h-11 px-2.5 text-xs sm:min-h-9"
+                                    onClick={() => setImportOpen(true)}
+                                    disabled={saving}
+                                >
+                                    {t('tradeEditor.importPlan.button')}
+                                </Button>
+                            }
                         />
                         <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 md:grid-cols-4">
                             <Field
@@ -903,10 +1083,25 @@ export function TradeEditor({
                             </Field>
 
                             <div>
-                                <p className="mb-2 text-xs font-medium text-muted-foreground">Checklist Aturan</p>
+                                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-medium text-muted-foreground">
+                                        {t('tradeEditor.checklist.title')}
+                                    </p>
+                                    {checklistTemplate.length > 0 && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            className="min-h-11 px-2.5 text-xs sm:min-h-9"
+                                            onClick={handleLoadChecklistTemplate}
+                                        >
+                                            {t('tradeEditor.checklist.loadTemplate')}
+                                        </Button>
+                                    )}
+                                </div>
                                 <div className="flex flex-col gap-1.5">
                                     {form.checklist.map((item, index) => (
-                                        <label key={`${item.label}-${index}`} className="flex items-center gap-2 text-xs">
+                                        <label key={`${item.label}-${index}`} className="flex min-h-11 cursor-pointer items-center gap-2 text-xs sm:min-h-9">
                                             <input
                                                 type="checkbox"
                                                 checked={item.checked}
@@ -915,14 +1110,16 @@ export function TradeEditor({
                                                     next[index] = { ...item, checked: e.target.checked }
                                                     update('checklist', next)
                                                 }}
-                                                className="h-3.5 w-3.5 accent-[var(--primary)]"
+                                                className="h-3.5 w-3.5 cursor-pointer accent-[var(--primary)]"
                                             />
                                             <span>{item.label}</span>
                                         </label>
                                     ))}
                                     {form.checklist.length === 0 && (
                                         <p className="text-[11px] text-muted-foreground">
-                                            Template checklist belum diatur. Bisa diatur di Settings.
+                                            {checklistTemplate.length === 0
+                                                ? t('tradeEditor.checklist.noTemplate')
+                                                : t('tradeEditor.checklist.emptyForTrade')}
                                         </p>
                                     )}
                                 </div>
@@ -932,11 +1129,24 @@ export function TradeEditor({
                 </div>
             </div>
 
-            {copyBanner && (
+            {(copyBanner || importBanner) && (
                 <div className="fixed bottom-4 right-4 z-40 rounded-xl border border-profit/40 bg-card px-4 py-2.5 text-xs font-medium text-profit shadow-lg">
-                    {copyBanner}
+                    {importBanner ?? copyBanner}
                 </div>
             )}
+
+            <ImportTradePlanModal
+                isOpen={importOpen}
+                isNewTrade={detail === null}
+                isExchangeSynced={isExchangeSynced}
+                currentDirection={form.direction}
+                currentEntryPrice={form.entryPrice}
+                currentSize={form.size}
+                hasExistingJournal={hasExistingJournal}
+                activeChecklistLabels={activeChecklistLabels}
+                onApply={handleApplyImportedPlan}
+                onClose={() => setImportOpen(false)}
+            />
 
             {copySource && (
                 <CopyJournalModal
