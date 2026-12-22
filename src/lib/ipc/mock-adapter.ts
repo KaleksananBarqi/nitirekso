@@ -11,6 +11,7 @@ import type {
     AiConfigPayload,
     AiConfigStatus,
     AiConnectionTestResult,
+    AiParsedTradePlan,
     AnalyzeJournalOptions,
     AppHealth,
     AppUpdateInfo,
@@ -36,6 +37,7 @@ import type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
     ReviewDocumentExportFormat,
@@ -54,12 +56,14 @@ import type {
     UpdateDownloadProgress,
     UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
-import type {
-    PlannedRisk,
-    Trade,
-    TradeJournal,
-    TradeTag,
+import {
+    DEFAULT_CHECKLIST_TEMPLATE,
+    type PlannedRisk,
+    type Trade,
+    type TradeJournal,
+    type TradeTag,
 } from '@shared/domain'
+import { parseTradePlanLocal } from '../planParser'
 import {
     createAppError,
     err,
@@ -214,6 +218,18 @@ export class InMemoryMockAdapter implements IpcClient {
         return this.savedVideosState.get(fileName)
     }
 
+    /** Membaca template checklist dari settings mock dengan fallback ke default. */
+    private resolveChecklistTemplate(): string[] {
+        const stored = this.settingsState.checklistTemplate
+        if (Array.isArray(stored)) {
+            return stored
+                .filter((item): item is string => typeof item === 'string')
+                .map((item) => item.trim())
+                .filter((item) => item.length > 0)
+        }
+        return [...DEFAULT_CHECKLIST_TEMPLATE]
+    }
+
     /** Emulasi penyiaran event progres sinkronisasi ke semua pendengar. */
     public emitSyncProgress(progress: SyncProgressPayload): void {
         for (const listener of this.syncProgressListeners) {
@@ -320,13 +336,24 @@ export class InMemoryMockAdapter implements IpcClient {
                 name,
             }))
 
-            const checklistObj: ChecklistItem[] = (payload.journal?.checklist ?? []).map((c, i) => ({
-                id: i + 1,
-                tradeId: newId,
-                label: c.label,
-                checked: c.checked,
-                sortOrder: i,
-            }))
+            const rawChecklist = payload.journal?.checklist
+            const checklistObj: ChecklistItem[] = rawChecklist
+                ? rawChecklist.map((c, i) => ({
+                      id: i + 1,
+                      tradeId: newId,
+                      label: c.label,
+                      checked: c.checked,
+                      sortOrder: i,
+                  }))
+                : !payload.journal
+                  ? this.resolveChecklistTemplate().map((label, i) => ({
+                        id: i + 1,
+                        tradeId: newId,
+                        label,
+                        checked: false,
+                        sortOrder: i,
+                    }))
+                  : []
 
             const newTrade: TradeDetail = {
                 trade: tradeObj,
@@ -537,11 +564,7 @@ export class InMemoryMockAdapter implements IpcClient {
                 setupTags: Array.from(setupTags),
                 emotionTags: Array.from(emotionTags),
                 tags: Array.from(tags),
-                checklistTemplate: [
-                    'Analisis multi-timeframe',
-                    'Konfirmasi volume',
-                    'Risk/Reward >= 1:2',
-                ],
+                checklistTemplate: this.resolveChecklistTemplate(),
                 totalTrades: this.tradesState.length,
             })
         },
@@ -1041,6 +1064,41 @@ export class InMemoryMockAdapter implements IpcClient {
                 ],
             })
         },
+
+        parseTradePlanWithAi: async (
+            payload: ParseTradePlanRequest
+        ): Promise<AppResult<AiParsedTradePlan>> => {
+            const parsed = parseTradePlanLocal(payload.rawText, payload.checklistLabels)
+            return ok({
+                symbol: parsed.symbol,
+                direction: parsed.direction,
+                entries: parsed.entries.map((e) => ({
+                    id: e.id,
+                    label: e.label,
+                    price: e.price,
+                    note: e.note ?? null,
+                })),
+                stopLoss: parsed.stopLoss,
+                stopLossNote: parsed.stopLossNote,
+                targets: parsed.targets.map((t) => ({
+                    id: t.id,
+                    label: t.label,
+                    price: t.price,
+                    note: t.note ?? null,
+                })),
+                setupTag: parsed.setupTag,
+                statusSetup: parsed.statusSetup,
+                confidenceLevel: parsed.confidenceLevel,
+                structuredThesis: parsed.structuredThesis || null,
+                suggestedTags: parsed.suggestedTags,
+                checklistEvaluations: parsed.checklistRecommendations.map((c) => ({
+                    label: c.label,
+                    checked: c.checked,
+                    reason: c.reason,
+                })),
+                warnings: parsed.warnings,
+            })
+        },
     }
 
     // -----------------------------------------------------------------------
@@ -1060,14 +1118,14 @@ export class InMemoryMockAdapter implements IpcClient {
         },
 
         getAppVersion: async (): Promise<AppResult<string>> => {
-            return ok('1.15.0-mock')
+            return ok('1.16.0-mock')
         },
 
         checkForUpdates: async (): Promise<AppResult<AppUpdateInfo>> => {
             return ok({
                 hasUpdate: false,
-                currentVersion: '1.15.0-mock',
-                latestVersion: '1.15.0-mock',
+                currentVersion: '1.16.0-mock',
+                latestVersion: '1.16.0-mock',
                 releaseUrl: 'https://github.com/KaleksananBarqi/nitirekso/releases',
             })
         },
@@ -1090,7 +1148,7 @@ export class InMemoryMockAdapter implements IpcClient {
                 notModified: false,
                 etag: null,
                 source: 'mock',
-                latestVersion: '1.15.0',
+                latestVersion: '1.16.0',
                 releaseUrl: 'https://github.com/KaleksananBarqi/nitirekso/releases',
                 releaseNotes: null,
                 publishedAt: null,

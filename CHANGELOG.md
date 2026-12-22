@@ -3,6 +3,20 @@
 Semua perubahan penting pada proyek **Aplikasi Trading Journal Otomatis** dicatat di file ini.
 Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menganut [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.16.0] - 2026-12-22
+
+### ✨ Fitur Baru
+- **Import Rencana Trading ke Editor Trade:** Sekarang kamu bisa langsung menempel teks rencana trading (tabel Markdown 6-bagian maupun catatan singkat seperti `BTCUSDT SHORT | Entry 65000 | SL 66200 | TP1 63000 | TP2 61500`) di jendela **Import Plan** pada **Editor Trade**. Aplikasi otomatis membaca arah, kandidat *Entry*, *Stop Loss*, multi-target *Take Profit* (default **TP2**, atau **TP1** bila hanya ada 1 target), *setup*, status, tingkat keyakinan, ringkasan tesis, saran tag, serta rekomendasi centang *checklist* secara instan dan 100% offline.
+- **Mode Tambahan "Parse pakai AI":** Bila kamu menempel catatan bebas yang formatnya tidak beraturan, tersedia tombol khusus **Parse pakai AI** (memakai pengaturan AI yang sudah kamu atur di **Pengaturan -> Jurnal & AI**). Hanya teks rencana dan daftar label *checklist* aktif yang dikirim, tanpa saldo, riwayat transaksi, maupun nominal P&L.
+- **Perlindungan Data Exchange Sync & Preview Risiko:** Saat mengimpor rencana ke transaksi hasil tarik otomatis bursa, data eksekusi asli bursa tetap dikunci dan tidak pernah tertimpa. Aplikasi juga menampilkan peringatan jelas bila arah rencana berlawanan dengan posisi bursa, menghitung ulang rasio **RR Rencana** serta estimasi risiko saat kamu mengganti pilihan target, menyediakan mode **Gabung** atau **Timpa** bila jurnal sudah berisi, serta tetap menyamarkan nominal risiko ketika mode **Hide USD** aktif.
+
+### 🐛 Perbaikan
+- **Template Checklist Kini Selalu Sesuai Pengaturan:** Masalah daftar *checklist* yang masih kembali ke bawaan aplikasi meskipun sudah diubah di **Pengaturan** sudah diperbaiki. Kini **Trade Baru** maupun transaksi hasil tarik otomatis bursa yang belum pernah dijurnal langsung memuat *template* pilihanmu, termasuk menghormati pilihan bila *template* sengaja dikosongkan.
+- **Tombol Muat Template untuk Trade Lama:** Untuk transaksi lama yang sudah pernah dijurnal (atau *checklist*-nya sempat kosong), sekarang tersedia tombol **Muat Template** agar kamu bisa menarik daftar aturan terbaru dengan sekali klik sambil mempertahankan centang untuk aturan yang sudah sama.
+- **Ketersediaan Multi-Platform:** Seluruh fitur baru dan perbaikan ini tersedia untuk perangkat **Windows, macOS, Linux, dan Android**.
+
+---
+
 ## [1.15.0] - 2026-12-13
 
 ### ✨ Fitur Baru
