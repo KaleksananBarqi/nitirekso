@@ -60,6 +60,10 @@ export type CanonicalAnalyticsDimension =
     | 'direction'
     | 'session'
     | 'weekday'
+    | 'qtDaily'
+    | 'qt90m'
+    | 'qtWeekly'
+    | 'qtMacro'
 
 /**
  * Dimensi analitik yang didukung untuk segmentasi data trade (termasuk alias casing & legacy).

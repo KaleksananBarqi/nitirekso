@@ -55,3 +55,13 @@ _Avoid_: parser hasil trade, auto-trade, pre-trade database
 **Checklist Template**:
 Daftar aturan disiplin kustom milik pengguna yang disimpan pada pengaturan aplikasi, tersinkronisasi melalui Sync Vault, dan dimuat otomatis pada trade baru serta trade hasil Exchange Sync yang belum pernah dijurnal.
 _Avoid_: checklist default keras, daftar tugas global
+
+## Analitik & Visualisasi
+
+**QT Cycle Analytics**:
+Pemetaan statistik performa trade (jumlah entry, win, loss, net P&L, win rate, dan rata-rata R) berdasarkan hierarki siklus waktu Quarterly Theory pada zona waktu New York yang peka DST.
+_Avoid_: sesi UTC statis, heatmap jam biasa
+
+**Trade Atlas**:
+Visualisasi graf interaktif berbasis klaster lobe dan garis relasi untuk menelusuri keterkaitan antar-trade menurut siklus QT, tag, setup, emosi, atau urutan eksekusi.
+_Avoid_: network diagram, mind map trade, scatter plot biasa
