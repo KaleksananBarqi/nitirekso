@@ -144,6 +144,6 @@ describe('Trade Atlas Graph Engine', () => {
         expect(graph.edges).toHaveLength(1)
         expect(graph.edges[0]?.sourceTradeId).toBe(1)
         expect(graph.edges[0]?.targetTradeId).toBe(2)
-        expect(graph.edges[0]?.reasonLabel).toBe('Streak 20m')
+        expect(graph.edges[0]?.reasonLabel).toBe('Streak 20m · Revenge Risk')
     })
 })

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TradeDetail } from '@shared/domain'
-import type { QtAnalyticsReport } from '../../lib/analytics/quarterly-theory'
+import type { Qt90mQuarter, QtAnalyticsReport } from '../../lib/analytics/quarterly-theory'
 import {
     buildTradeAtlasGraph,
     type AtlasEdgeMode,
@@ -16,6 +16,7 @@ import { Badge, Button, EmptyState, Select } from '../ui'
 export interface TradeAtlasInitialFocus {
     lobeMode?: AtlasLobeMode
     lobeId?: string
+    filterCycle90m?: Qt90mQuarter
 }
 
 interface TradeAtlasPanelProps {
@@ -42,6 +43,9 @@ export function TradeAtlasPanel({
     const [projectionMode, setProjectionMode] = useState<'3d' | '2d'>('3d')
     const [selectedTradeId, setSelectedTradeId] = useState<number | null>(null)
     const [focusedLobeId, setFocusedLobeId] = useState<string | null>(initialFocus?.lobeId ?? null)
+    const [focusedCycle90m, setFocusedCycle90m] = useState<Qt90mQuarter | null>(
+        initialFocus?.filterCycle90m ?? null
+    )
     const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null)
     const [resetSignal, setResetSignal] = useState(0)
 
@@ -51,6 +55,7 @@ export function TradeAtlasPanel({
             setFocusedLobeId(initialFocus.lobeId)
             setSelectedTradeId(null)
         }
+        setFocusedCycle90m(initialFocus?.filterCycle90m ?? null)
     }, [initialFocus])
 
     const graph = useMemo(
@@ -84,6 +89,7 @@ export function TradeAtlasPanel({
 
     const handleClearFocus = () => {
         setFocusedLobeId(null)
+        setFocusedCycle90m(null)
         setActiveTagFilter(null)
         setSelectedTradeId(null)
         onClearFocus?.()
@@ -166,7 +172,7 @@ export function TradeAtlasPanel({
                         {t('atlas.controls.resetCamera')}
                     </Button>
 
-                    {(focusedLobeId || activeTagFilter) && (
+                    {(focusedLobeId || focusedCycle90m || activeTagFilter) && (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -222,13 +228,31 @@ export function TradeAtlasPanel({
                     projectionMode={projectionMode}
                     selectedTradeId={selectedTradeId}
                     focusedLobeId={focusedLobeId}
+                    focusedCycle90m={focusedCycle90m}
                     activeTagFilter={activeTagFilter}
                     resetSignal={resetSignal}
                     onSelectTrade={setSelectedTradeId}
                 />
 
-                {/* Inspector Card */}
-                <aside className="rounded-xl bg-card p-4 ring-1 ring-border/60 space-y-3">
+                {/* Backdrop bottom sheet di Mobile saat node terpilih */}
+                {selectedNode && (
+                    <button
+                        type="button"
+                        aria-label={t('atlas.inspector.close')}
+                        onClick={() => setSelectedTradeId(null)}
+                        className="fixed inset-0 z-30 bg-background/60 backdrop-blur-xs lg:hidden"
+                    />
+                )}
+
+                {/* Inspector Card: Side Panel di Desktop, Bottom Sheet di Mobile saat node terpilih */}
+                <aside
+                    className={cn(
+                        'rounded-xl bg-card p-4 ring-1 ring-border/60 space-y-3',
+                        selectedNode
+                            ? 'fixed inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto rounded-b-none rounded-t-2xl shadow-2xl lg:static lg:z-auto lg:max-h-none lg:overflow-visible lg:rounded-xl lg:shadow-none'
+                            : ''
+                    )}
+                >
                     {!selectedNode ? (
                         <>
                             <div className="space-y-1">
@@ -292,12 +316,13 @@ export function TradeAtlasPanel({
                                         </span>
                                         <Badge tone="muted">
                                             {selectedNode.detail.trade.direction === 'long'
-                                                ? 'Long'
-                                                : 'Short'}
+                                                ? t('atlas.direction.long')
+                                                : t('atlas.direction.short')}
                                         </Badge>
                                         {selectedNode.detail.journal?.executionGrade && (
                                             <Badge tone="muted">
-                                                Grade {selectedNode.detail.journal.executionGrade}
+                                                {t('atlas.gradePrefix')}{' '}
+                                                {selectedNode.detail.journal.executionGrade}
                                             </Badge>
                                         )}
                                     </div>
@@ -400,7 +425,7 @@ export function TradeAtlasPanel({
                                                     key={edge.id}
                                                     type="button"
                                                     onClick={() => setSelectedTradeId(other.tradeId)}
-                                                    className="w-full min-h-9 rounded-md px-2.5 py-1.5 bg-muted/35 hover:bg-muted/60 text-left flex items-center justify-between gap-2 text-xs tabular"
+                                                    className="w-full min-h-11 sm:min-h-9 rounded-md px-2.5 py-1.5 bg-muted/35 hover:bg-muted/60 text-left flex items-center justify-between gap-2 text-xs tabular"
                                                 >
                                                     <span className="truncate text-foreground">
                                                         {other.detail.trade.symbol} · {edge.reasonLabel}

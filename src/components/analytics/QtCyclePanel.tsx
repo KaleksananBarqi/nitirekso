@@ -432,6 +432,7 @@ export function QtCyclePanel({ report, hidePnl, onInspectInAtlas }: QtCyclePanel
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
+                                                    className="min-h-11 sm:min-h-9"
                                                     disabled={bucket.totalTrades === 0}
                                                     onClick={() =>
                                                         onInspectInAtlas({

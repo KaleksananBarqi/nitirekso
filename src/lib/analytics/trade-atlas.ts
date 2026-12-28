@@ -194,7 +194,7 @@ function formatStreakGap(diffMs: number): string {
     if (totalMinutes < 60) return `${totalMinutes}m`
     const hours = Math.floor(totalMinutes / 60)
     const mins = totalMinutes % 60
-    return mins > 0 ? `${hours}j ${mins}m` : `${hours}j`
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
 }
 
 interface CandidateEdge {
@@ -255,7 +255,9 @@ function buildEdges(
                     targetTradeId: next.tradeId,
                     mode: 'streakChain',
                     weight: isRevengeRisk ? 3 : 1,
-                    reasonLabel: `Streak ${formatStreakGap(diffMs)}`,
+                    reasonLabel: isRevengeRisk
+                        ? `Streak ${formatStreakGap(diffMs)} · Revenge Risk`
+                        : `Streak ${formatStreakGap(diffMs)}`,
                     isPrimaryVisible: true
                 }
                 edges.push(edge)

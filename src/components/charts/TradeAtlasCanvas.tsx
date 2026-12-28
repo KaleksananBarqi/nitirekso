@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Qt90mQuarter } from '../../lib/analytics/quarterly-theory'
 import type { AtlasGraph, AtlasNode } from '../../lib/analytics/trade-atlas'
 import { useI18n, type TranslationKey } from '../../lib/i18n'
 
@@ -7,6 +8,7 @@ export interface TradeAtlasCanvasProps {
     projectionMode: '3d' | '2d'
     selectedTradeId: number | null
     focusedLobeId: string | null
+    focusedCycle90m: Qt90mQuarter | null
     activeTagFilter: string | null
     resetSignal: number
     onSelectTrade: (tradeId: number | null) => void
@@ -35,14 +37,14 @@ interface ProjectedNode {
 function readThemePalette(): ThemePalette {
     if (typeof window === 'undefined') {
         return {
-            bg: '#111111',
-            fg: '#f5f5f5',
-            muted: '#888888',
-            border: '#333333',
-            accent: '#b8945f',
-            profit: '#22c55e',
-            loss: '#ef4444',
-            flat: '#94a3b8'
+            bg: 'Canvas',
+            fg: 'CanvasText',
+            muted: 'GrayText',
+            border: 'GrayText',
+            accent: 'Highlight',
+            profit: 'CanvasText',
+            loss: 'CanvasText',
+            flat: 'GrayText'
         }
     }
     const style = getComputedStyle(document.documentElement)
@@ -50,14 +52,14 @@ function readThemePalette(): ThemePalette {
         style.getPropertyValue(varName).trim() || fallback
 
     return {
-        bg: get('--card', '#111111'),
-        fg: get('--foreground', '#f5f5f5'),
-        muted: get('--muted-foreground', '#888888'),
-        border: get('--border', '#333333'),
-        accent: get('--primary', '#b8945f'),
-        profit: get('--profit', '#22c55e'),
-        loss: get('--loss', '#ef4444'),
-        flat: get('--flat', '#94a3b8')
+        bg: get('--card', 'Canvas'),
+        fg: get('--foreground', 'CanvasText'),
+        muted: get('--muted-foreground', 'GrayText'),
+        border: get('--border', 'GrayText'),
+        accent: get('--primary', 'Highlight'),
+        profit: get('--profit', 'CanvasText'),
+        loss: get('--loss', 'CanvasText'),
+        flat: get('--flat', 'GrayText')
     }
 }
 
@@ -86,6 +88,7 @@ export function TradeAtlasCanvas({
     projectionMode,
     selectedTradeId,
     focusedLobeId,
+    focusedCycle90m,
     activeTagFilter,
     resetSignal,
     onSelectTrade
@@ -197,6 +200,7 @@ export function TradeAtlasCanvas({
 
         const matchesFilter = (node: AtlasNode): boolean => {
             if (focusedLobeId && node.lobeId !== focusedLobeId) return false
+            if (focusedCycle90m && node.qt.cycle90m !== focusedCycle90m) return false
             if (activeTagFilter && !node.tagNames.includes(activeTagFilter)) return false
             return true
         }
@@ -369,7 +373,35 @@ export function TradeAtlasCanvas({
         }
 
         ctx.restore()
-    }, [graph, palette, projectionMode, selectedTradeId, hoveredTradeId, focusedLobeId, activeTagFilter, t])
+    }, [graph, palette, projectionMode, selectedTradeId, hoveredTradeId, focusedLobeId, focusedCycle90m, activeTagFilter, t])
+
+    // Fokuskan kamera otomatis ke node yang dipilih (mis. saat klik tetangga di Inspector)
+    useEffect(() => {
+        if (selectedTradeId === null) return
+        const targetNode = graph.nodes.find((n) => n.tradeId === selectedTradeId)
+        if (!targetNode) return
+
+        if (projectionMode === '3d') {
+            const { x, y, z } = targetNode.position3d
+            const targetYaw = -Math.atan2(x, z || 0.0001)
+            const horiz = Math.hypot(x, z)
+            const targetPitch = Math.max(
+                -Math.PI / 2 + 0.15,
+                Math.min(Math.PI / 2 - 0.15, Math.atan2(y, horiz || 0.0001))
+            )
+            cameraRef.current.yaw = targetYaw
+            cameraRef.current.pitch = targetPitch
+        } else {
+            const container = containerRef.current
+            if (container) {
+                const rect = container.getBoundingClientRect()
+                const baseScale = Math.min(rect.width, rect.height) * 0.34 * cameraRef.current.zoom
+                cameraRef.current.panX = -targetNode.position2d.x * baseScale
+                cameraRef.current.panY = -targetNode.position2d.y * baseScale
+            }
+        }
+        draw()
+    }, [selectedTradeId, graph.nodes, projectionMode, draw])
 
     useEffect(() => {
         draw()

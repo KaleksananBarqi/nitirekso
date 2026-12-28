@@ -1,7 +1,6 @@
 import type { TradeDetail } from '../../../shared/domain'
 import { calculateRoiComparison } from '../btc-api'
 import { sessionLabelOf, weekdayLabelOf, groupKeyOf } from './dimensions'
-import { resolveQtMoment } from './quarterly-theory'
 import { computeRecoveryFactor, R_BUCKETS, type PerformanceSummary, type RBucket } from './metrics'
 import type {
     AnalyticsDimension,
@@ -94,14 +93,6 @@ function getDimensionKey(detail: TradeDetail, dimension: AnalyticsDimension): st
             return sessionLabelOf(detail.trade.entryTime)
         case 'weekday':
             return weekdayLabelOf(detail.trade.entryTime)
-        case 'qtdaily':
-            return resolveQtMoment(detail.trade.entryTime).daily
-        case 'qt90m':
-            return resolveQtMoment(detail.trade.entryTime).cycle90m
-        case 'qtweekly':
-            return resolveQtMoment(detail.trade.entryTime).weekly
-        case 'qtmacro':
-            return resolveQtMoment(detail.trade.entryTime).macro
         default:
             return groupKeyOf(detail, dimension as any)
     }

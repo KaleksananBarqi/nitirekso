@@ -571,6 +571,9 @@ const DICTIONARY = {
         'atlas.inspector.openEditor': 'Bukak nang Trade Editor',
         'atlas.inspector.close': 'Tutup',
         'atlas.inspector.tradesUnit': 'trade',
+        'atlas.direction.long': 'Long',
+        'atlas.direction.short': 'Short',
+        'atlas.gradePrefix': 'Grade',
         'atlas.empty.title': 'Trade Atlas isih kosong',
         'atlas.empty.body': 'Tambah trade utawa reset filter kanggo ndelok graf jaringan trade.'
     },
@@ -1105,6 +1108,9 @@ const DICTIONARY = {
         'atlas.inspector.openEditor': 'Buka di Trade Editor',
         'atlas.inspector.close': 'Tutup',
         'atlas.inspector.tradesUnit': 'trade',
+        'atlas.direction.long': 'Long',
+        'atlas.direction.short': 'Short',
+        'atlas.gradePrefix': 'Grade',
         'atlas.empty.title': 'Trade Atlas masih kosong',
         'atlas.empty.body': 'Tambahkan trade atau reset filter untuk melihat graf jaringan trade.'
     },
@@ -1639,6 +1645,9 @@ const DICTIONARY = {
         'atlas.inspector.openEditor': 'Open in Trade Editor',
         'atlas.inspector.close': 'Close',
         'atlas.inspector.tradesUnit': 'trades',
+        'atlas.direction.long': 'Long',
+        'atlas.direction.short': 'Short',
+        'atlas.gradePrefix': 'Grade',
         'atlas.empty.title': 'Trade Atlas is empty',
         'atlas.empty.body': 'Add trades or reset filters to explore the trade network graph.'
     }

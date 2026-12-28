@@ -459,7 +459,11 @@ export function Analytics({
                             report={qtReport}
                             hidePnl={hidePnl}
                             onInspectInAtlas={(target) => {
-                                setAtlasFocus({ lobeMode: target.lobeMode, lobeId: target.lobeId })
+                                setAtlasFocus({
+                                    lobeMode: target.lobeMode,
+                                    lobeId: target.lobeId,
+                                    filterCycle90m: target.filterCycle90m
+                                })
                                 setAnalyticsTab('atlas')
                             }}
                         />
