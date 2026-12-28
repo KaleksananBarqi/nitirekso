@@ -1,6 +1,7 @@
 // Import relatif — lihat catatan di metrics.ts.
 import type { TradeDetail } from '../../../shared/domain'
 import { compilePerformanceReport } from './performance-report'
+import { resolveQtMoment } from './quarterly-theory'
 
 /**
  * Pengelompokan (breakdown) per dimensi untuk halaman Analytics.
@@ -64,7 +65,19 @@ export function weekdayLabelOf(entryTime: number): string {
 }
 
 /** Dimensi yang bisa dipakai untuk breakdown. */
-export type Dimension = 'symbol' | 'setupTag' | 'session' | 'weekday' | 'grade' | 'direction' | 'exchange' | 'emotion'
+export type Dimension =
+    | 'symbol'
+    | 'setupTag'
+    | 'session'
+    | 'weekday'
+    | 'grade'
+    | 'direction'
+    | 'exchange'
+    | 'emotion'
+    | 'qtDaily'
+    | 'qt90m'
+    | 'qtWeekly'
+    | 'qtMacro'
 
 export interface DimensionOption {
     id: Dimension
@@ -105,6 +118,14 @@ export function groupKeyOf(detail: TradeDetail, dimension: Dimension): string {
             return detail.trade.exchange.toUpperCase()
         case 'emotion':
             return detail.journal?.emotionTag ?? '(tanpa emosi)'
+        case 'qtDaily':
+            return resolveQtMoment(detail.trade.entryTime).daily
+        case 'qt90m':
+            return resolveQtMoment(detail.trade.entryTime).cycle90m
+        case 'qtWeekly':
+            return resolveQtMoment(detail.trade.entryTime).weekly
+        case 'qtMacro':
+            return resolveQtMoment(detail.trade.entryTime).macro
     }
 }
 

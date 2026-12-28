@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ExchangeId, TradeDetail } from '@shared/domain'
 import type { TradeFilterPayload } from '@shared/ipc-contract'
 import { PageHeader } from '../components/AppShell'
@@ -12,6 +12,12 @@ import { RHistogram } from '../components/charts/RHistogram'
 import { Badge, Button, EmptyState, NumberInput, Select } from '../components/ui'
 import { ShareAnalyticsModal } from '../components/ShareAnalyticsModal'
 import { ExportTradesModal } from '../components/ExportTradesModal'
+import { QtCyclePanel } from '../components/analytics/QtCyclePanel'
+import {
+    TradeAtlasPanel,
+    type TradeAtlasInitialFocus
+} from '../components/analytics/TradeAtlasPanel'
+import { buildQtAnalyticsReport } from '../lib/analytics/quarterly-theory'
 import { fetchBtcKlines, type BtcPricePoint } from '../lib/btc-api'
 import {
     collectFilterValues,
@@ -113,6 +119,7 @@ const EMPTY_FILTERS: Filters = { from: '', to: '', symbol: '', exchange: '', set
 interface AnalyticsProps {
     trades: TradeDetail[]
     hidePnl: boolean
+    onOpenTrade?: (detail: TradeDetail) => void
     onOpenAiSettings?: () => void
     onCreateReviewFromAi?: (
         markdown: string,
@@ -121,13 +128,20 @@ interface AnalyticsProps {
     ) => void | Promise<void>
 }
 
+const ANALYTICS_TABS = ['overview', 'qt', 'atlas'] as const
+type AnalyticsSubTab = (typeof ANALYTICS_TABS)[number]
+
 export function Analytics({
     trades,
     hidePnl,
+    onOpenTrade,
     onOpenAiSettings,
     onCreateReviewFromAi
 }: AnalyticsProps): React.JSX.Element {
     const { t } = useI18n()
+    const [analyticsTab, setAnalyticsTab] = useState<AnalyticsSubTab>('overview')
+    const [atlasFocus, setAtlasFocus] = useState<TradeAtlasInitialFocus | null>(null)
+    const analyticsTabRefs = useRef<Array<HTMLButtonElement | null>>([])
     const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
     const [dimension, setDimension] = useState<Dimension>('setupTag')
     const [equityVariant, setEquityVariant] = useState<'equity' | 'drawdown' | 'roi'>('equity')
@@ -185,6 +199,7 @@ export function Analytics({
     )
 
     const report = useMemo(() => compilePerformanceReport(filtered), [filtered])
+    const qtReport = useMemo(() => buildQtAnalyticsReport(filtered), [filtered])
     const buckets = useMemo(() => report.getBreakdown(dimension), [report, dimension])
 
     // Fetch data BTC Klines saat mode 'roi' dipilih dan ada data trade
@@ -371,6 +386,61 @@ export function Analytics({
                     </div>
                 </section>
 
+                {/* --- Sub-tab Analytics: Ringkasan | QT Cycle | Trade Atlas --- */}
+                <div
+                    role="tablist"
+                    aria-label={t('analytics.tab.aria')}
+                    className="mt-4 inline-flex items-center gap-1 rounded-xl bg-card p-1 ring-1 ring-border/60 overflow-x-auto max-w-full"
+                >
+                    {ANALYTICS_TABS.map((tab, index) => {
+                        const selected = analyticsTab === tab
+                        const labelKey =
+                            tab === 'overview'
+                                ? 'analytics.tab.overview'
+                                : tab === 'qt'
+                                  ? 'analytics.tab.qt'
+                                  : 'analytics.tab.atlas'
+                        return (
+                            <button
+                                key={tab}
+                                ref={(el) => {
+                                    analyticsTabRefs.current[index] = el
+                                }}
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => setAnalyticsTab(tab)}
+                                onKeyDown={(e) => {
+                                    let nextIdx: number | null = null
+                                    if (e.key === 'ArrowRight') nextIdx = (index + 1) % ANALYTICS_TABS.length
+                                    else if (e.key === 'ArrowLeft')
+                                        nextIdx = (index - 1 + ANALYTICS_TABS.length) % ANALYTICS_TABS.length
+                                    else if (e.key === 'Home') nextIdx = 0
+                                    else if (e.key === 'End') nextIdx = ANALYTICS_TABS.length - 1
+                                    if (nextIdx !== null) {
+                                        e.preventDefault()
+                                        const nextTab = ANALYTICS_TABS[nextIdx]
+                                        if (nextTab) {
+                                            setAnalyticsTab(nextTab)
+                                            analyticsTabRefs.current[nextIdx]?.focus()
+                                        }
+                                    }
+                                }}
+                                className={cn(
+                                    'min-h-11 sm:min-h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors',
+                                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                                    selected
+                                        ? 'bg-primary text-primary-foreground'
+                                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                                )}
+                            >
+                                {t(labelKey)}
+                            </button>
+                        )
+                    })}
+                </div>
+
                 {filtered.length === 0 ? (
                     <div className="mt-4">
                         <EmptyState
@@ -381,6 +451,32 @@ export function Analytics({
                                     Reset filter
                                 </Button>
                             }
+                        />
+                    </div>
+                ) : analyticsTab === 'qt' ? (
+                    <div className="mt-4">
+                        <QtCyclePanel
+                            report={qtReport}
+                            hidePnl={hidePnl}
+                            onInspectInAtlas={(target) => {
+                                setAtlasFocus({
+                                    lobeMode: target.lobeMode,
+                                    lobeId: target.lobeId,
+                                    filterCycle90m: target.filterCycle90m
+                                })
+                                setAnalyticsTab('atlas')
+                            }}
+                        />
+                    </div>
+                ) : analyticsTab === 'atlas' ? (
+                    <div className="mt-4">
+                        <TradeAtlasPanel
+                            trades={filtered}
+                            qtReport={qtReport}
+                            hidePnl={hidePnl}
+                            initialFocus={atlasFocus}
+                            onClearFocus={() => setAtlasFocus(null)}
+                            onOpenTrade={onOpenTrade}
                         />
                     </div>
                 ) : (

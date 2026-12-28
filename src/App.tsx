@@ -410,6 +410,7 @@ export default function App(): React.JSX.Element {
                 <Analytics
                     trades={trades}
                     hidePnl={hidePnl}
+                    onOpenTrade={setEditing}
                     onOpenAiSettings={() => {
                         setSettingsTab('journal')
                         setRoute('settings')
