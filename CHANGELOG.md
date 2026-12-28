@@ -3,6 +3,19 @@
 Semua perubahan penting pada proyek **Aplikasi Trading Journal Otomatis** dicatat di file ini.
 Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menganut [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.17.0] - 2026-12-28
+
+### ✨ Fitur Baru
+- **QT Cycle Analytics (Pemetaan Siklus Quarterly Theory Otomatis):** Sekarang halaman **Analytics** dilengkapi tab **QT Cycle** yang memetakan setiap transaksi kamu secara 100% offline ke 6 lapisan waktu New York (*Daily*, *90-Minute* termasuk penanda *Best NY 90m*, *Weekly* 24/7 kripto mulai Minggu 18:00 NY, *Monthly*, *Yearly*, dan *Macro Windows*) dengan penyesuaian otomatis terhadap waktu musim panas/dingin (EST/EDT).
+- **Auto-Insight & Matriks Heatmap 4x4:** Temukan pola kekuatan dan kebocoran trading secara instan lewat 4 kartu wawasan otomatis (*Zona Bocor Terbesar*, *Zona Terkuat*, *Disiplin True Open*, dan *Efek Macro Window*), lengkap dengan matriks heatmap 4x4 (*Daily x 90-Minute*) yang bisa langsung diklik untuk melihat kelompok transaksinya di **Trade Atlas**.
+- **Trade Atlas (Graf Jaringan Trade Interaktif 3D & 2D):** Jelajahi hubungan antar-transaksi lewat visualisasi jaringan ber-klaster (*Lobe*) yang bisa diputar 3D maupun dilihat datar 2D dengan gestur geser, zoom, dan cubit di layar sentuh. Kamu bisa mengelompokkan transaksi berdasarkan siklus QT, *Setup*, *Emosi*, atau *Tag Utama*, serta mengganti garis relasi (*Tag Bersama*, *Setup Sama*, *Emosi Sama*, *Symbol Sama*, atau *Rantai Streak* dengan penanda *Revenge Risk*). Klik titik mana pun untuk melihat detail lengkap di kartu inspektor (termasuk *bottom sheet* nyaman di ponsel) dan langsung membukanya di **Editor Trade**.
+
+### ⚡ Peningkatan
+- **Privasi Penuh & Adaptif Tema di Trade Atlas:** Saat mode **Hide USD** aktif, nominal uang tetap disamarkan dan ukuran seluruh titik transaksi di **Trade Atlas** diseragamkan agar skala modal tetap terlindungi saat dibagikan. Warna grafik dan heatmap juga otomatis mengikuti seluruh pilihan tema gelap, terang, maupun mode ramah buta warna.
+- **Ketersediaan Multi-Platform:** Seluruh fitur baru dan peningkatan ini tersedia untuk perangkat **Windows, macOS, Linux, dan Android**.
+
+---
+
 ## [1.16.0] - 2026-12-22
 
 ### ✨ Fitur Baru
