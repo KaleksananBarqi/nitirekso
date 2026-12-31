@@ -1,11 +1,14 @@
-export interface RelayEnv {
-  MCP_RELAY_DO: DurableObjectNamespace;
-  REQUEST_TIMEOUT_MS?: string;
-}
+import {
+  TOKEN_HASH_HEADER,
+  extractBearerToken,
+  extractConnectRelayId,
+  extractMcpRelayId,
+  isValidTokenHash,
+  isWebSocketUpgrade,
+  jsonRpcError,
+  type RelayEnv,
+} from "./shared";
 
-export const TOKEN_HASH_HEADER = "X-Nitirekso-Token-Hash";
-export const RELAY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-export const TOKEN_HASH_PATTERN = /^[0-9a-f]{64}$/;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
 const DEFAULT_REQUEST_TIMEOUT_MS = 25_000;
@@ -35,40 +38,6 @@ function parseRequestTimeoutMs(raw: string | undefined): number {
     return DEFAULT_REQUEST_TIMEOUT_MS;
   }
   return Math.floor(parsed);
-}
-
-export function isValidRelayId(relayId: string): boolean {
-  return RELAY_ID_PATTERN.test(relayId);
-}
-
-export function isValidTokenHash(tokenHash: string | null): tokenHash is string {
-  return tokenHash !== null && TOKEN_HASH_PATTERN.test(tokenHash);
-}
-
-export function extractBearerToken(header: string | null): string | null {
-  if (!header) return null;
-  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
-  return match?.[1] ?? null;
-}
-
-export function jsonRpcError(
-  status: number,
-  code: number,
-  message: string,
-  extraHeaders?: Record<string, string>,
-): Response {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    ...extraHeaders,
-  };
-  return new Response(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: null,
-      error: { code, message },
-    }),
-    { status, headers },
-  );
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -118,11 +87,11 @@ export class McpRelaySession implements DurableObject {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname.startsWith("/connect/")) {
+    if (request.method === "GET" && extractConnectRelayId(url.pathname) !== null) {
       return this.handleConnect(request);
     }
 
-    if (request.method === "POST" && /^\/r\/[^/]+\/mcp$/.test(url.pathname)) {
+    if (request.method === "POST" && extractMcpRelayId(url.pathname) !== null) {
       return this.handleMcpRequest(request);
     }
 
@@ -201,8 +170,7 @@ export class McpRelaySession implements DurableObject {
   }
 
   private handleConnect(request: Request): Response {
-    const upgradeHeader = request.headers.get("Upgrade");
-    if (upgradeHeader?.toLowerCase() !== "websocket") {
+    if (!isWebSocketUpgrade(request)) {
       return Response.json(
         { error: "Expected WebSocket upgrade" },
         { status: 400 },
@@ -217,8 +185,20 @@ export class McpRelaySession implements DurableObject {
       );
     }
 
-    // Tutup seluruh koneksi desktop lama agar tidak ada socket hantu.
-    for (const existing of this.ctx.getWebSockets()) {
+    // Tolak koneksi baru jika tokenHash berbeda dengan sesi aktif agar socket asli tidak diambil alih.
+    const existingSockets = this.ctx.getWebSockets();
+    for (const existing of existingSockets) {
+      const existingHash = readSocketTokenHash(existing);
+      if (existingHash && !constantTimeEqual(existingHash, tokenHash)) {
+        return Response.json(
+          { error: "Unauthorized" },
+          { status: 401 },
+        );
+      }
+    }
+
+    // Tutup seluruh koneksi desktop lama dengan tokenHash yang sama agar tidak ada socket hantu.
+    for (const existing of existingSockets) {
       this.failPendingForSocket(existing, "nitirekso desktop reconnected");
       try {
         existing.close(1000, "Replaced by new connection");

@@ -97,13 +97,19 @@ pub fn normalize_custom_relay_url(raw: Option<String>) -> Result<Option<String>,
     if trimmed.is_empty() {
         return Ok(None);
     }
-    let lower = trimmed.to_ascii_lowercase();
-    let is_https = lower.starts_with("https://");
-    let is_local_http = lower.starts_with("http://127.0.0.1")
-        || lower.starts_with("http://localhost");
+    let parsed = reqwest::Url::parse(&trimmed)
+        .map_err(|_| "Custom Relay URL tidak valid.".to_string())?;
+    let host = parsed.host_str().unwrap_or("");
+    if host.is_empty() {
+        return Err("Custom Relay URL tidak memiliki host yang valid.".to_string());
+    }
+    let scheme = parsed.scheme();
+    let is_https = scheme == "https";
+    let is_local_http = scheme == "http"
+        && matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]");
     if !is_https && !is_local_http {
         return Err(
-            "Custom Relay URL wajib memakai https:// (atau http://127.0.0.1/localhost untuk pengembangan lokal)."
+            "Custom Relay URL wajib memakai https:// (atau http://127.0.0.1/localhost/[::1] untuk pengembangan lokal)."
                 .to_string(),
         );
     }
@@ -356,10 +362,26 @@ mod tests {
             Some("https://my-relay.workers.dev".to_string())
         );
         assert_eq!(
+            normalize_custom_relay_url(Some("https://mcp-relay.example.com".to_string())).unwrap(),
+            Some("https://mcp-relay.example.com".to_string())
+        );
+        assert_eq!(
             normalize_custom_relay_url(Some("http://127.0.0.1:8787/".to_string())).unwrap(),
             Some("http://127.0.0.1:8787".to_string())
         );
+        assert_eq!(
+            normalize_custom_relay_url(Some("http://localhost:8787".to_string())).unwrap(),
+            Some("http://localhost:8787".to_string())
+        );
+        assert_eq!(
+            normalize_custom_relay_url(Some("http://[::1]:8787".to_string())).unwrap(),
+            Some("http://[::1]:8787".to_string())
+        );
+        assert!(normalize_custom_relay_url(Some("http://localhost.evil.com".to_string())).is_err());
+        assert!(normalize_custom_relay_url(Some("http://127.0.0.1.evil.com".to_string())).is_err());
+        assert!(normalize_custom_relay_url(Some("http://example.com".to_string())).is_err());
         assert!(normalize_custom_relay_url(Some("http://evil.example".to_string())).is_err());
+        assert!(normalize_custom_relay_url(Some("http://localhost@evil.com".to_string())).is_err());
         assert!(normalize_custom_relay_url(Some("ftp://relay.example".to_string())).is_err());
     }
 }

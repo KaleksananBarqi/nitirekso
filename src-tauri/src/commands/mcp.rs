@@ -24,10 +24,10 @@ mod desktop {
     }
 
     #[tauri::command]
-    pub fn rotate_mcp_token(
+    pub async fn rotate_mcp_token(
         state: State<'_, McpRuntimeState>,
     ) -> Result<MutationResult<McpStatus>, String> {
-        match state.rotate_token() {
+        match state.rotate_token().await {
             Ok(status) => Ok(MutationResult::success(status)),
             Err(err) => Ok(MutationResult::fail(err)),
         }
@@ -78,12 +78,23 @@ mod mobile {
         pub last_error: Option<String>,
     }
 
+    /// Deserializer untuk membedakan field hilang (`None`), `null` (`Some(None)`), dan string (`Some(Some(val))`).
+    fn deserialize_double_option<'de, D>(
+        deserializer: D,
+    ) -> Result<Option<Option<String>>, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        Ok(Some(Option::<String>::deserialize(deserializer)?))
+    }
+
     #[derive(Debug, Clone, Serialize, Deserialize, Default)]
     #[serde(rename_all = "camelCase")]
     pub struct UpdateMcpConfigPayload {
         pub local_enabled: Option<bool>,
         pub port: Option<u16>,
         pub remote_enabled: Option<bool>,
+        #[serde(default, deserialize_with = "deserialize_double_option")]
         pub custom_relay_url: Option<Option<String>>,
         pub mask_usd: Option<bool>,
         pub allow_write: Option<bool>,
@@ -130,7 +141,7 @@ mod mobile {
     }
 
     #[tauri::command]
-    pub fn rotate_mcp_token() -> Result<MutationResult<McpStatus>, String> {
+    pub async fn rotate_mcp_token() -> Result<MutationResult<McpStatus>, String> {
         Ok(MutationResult::fail(MOBILE_UNSUPPORTED_MSG))
     }
 

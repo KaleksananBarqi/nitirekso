@@ -330,11 +330,11 @@ pub fn compute_performance_summary(
     let mut gross_loss = 0.0f64;
     let mut net_pnl = 0.0f64;
     let mut total_r_sum = 0.0f64;
-    let mut trades_with_r = 0usize;
+    let mut r_count = 0usize;
     let mut win_r_sum = 0.0f64;
-    let mut win_r_count = 0usize;
+    let mut r_wins = 0usize;
     let mut loss_r_sum = 0.0f64;
-    let mut loss_r_count = 0usize;
+    let mut r_losses = 0usize;
 
     let mut by_setup: BTreeMap<String, GroupAccumulator> = BTreeMap::new();
     let mut by_emotion: BTreeMap<String, GroupAccumulator> = BTreeMap::new();
@@ -356,13 +356,13 @@ pub fn compute_performance_summary(
         let valid_r = detail.r_multiple.filter(|r| r.is_finite());
         if let Some(r) = valid_r {
             total_r_sum += r;
-            trades_with_r += 1;
+            r_count += 1;
             if pnl > 1e-9 {
                 win_r_sum += r;
-                win_r_count += 1;
+                r_wins += 1;
             } else if pnl < -1e-9 {
                 loss_r_sum += r.abs();
-                loss_r_count += 1;
+                r_losses += 1;
             }
         }
 
@@ -403,21 +403,22 @@ pub fn compute_performance_summary(
     } else {
         0.0
     };
-    let (total_r, avg_r) = if trades_with_r > 0 {
-        (Some(total_r_sum), Some(total_r_sum / trades_with_r as f64))
+    let (total_r, avg_r) = if r_count > 0 {
+        (Some(total_r_sum), Some(total_r_sum / r_count as f64))
     } else {
         (None, None)
     };
-    let expectancy_r = if trades_with_r > 0 {
-        let p_win = wins as f64 / total_trades as f64;
-        let p_loss = losses as f64 / total_trades as f64;
-        let avg_win_r = if win_r_count > 0 {
-            win_r_sum / win_r_count as f64
+    let expectancy_r = if r_count > 0 {
+        // Gunakan r_count sebagai penyebut agar konsisten dengan avg_win_r dan avg_loss_r.
+        let p_win = r_wins as f64 / r_count as f64;
+        let p_loss = r_losses as f64 / r_count as f64;
+        let avg_win_r = if r_wins > 0 {
+            win_r_sum / r_wins as f64
         } else {
             0.0
         };
-        let avg_loss_r = if loss_r_count > 0 {
-            loss_r_sum / loss_r_count as f64
+        let avg_loss_r = if r_losses > 0 {
+            loss_r_sum / r_losses as f64
         } else {
             0.0
         };
@@ -441,7 +442,7 @@ pub fn compute_performance_summary(
         total_r,
         avg_r,
         expectancy_r,
-        trades_with_r,
+        trades_with_r: r_count,
         net_pnl: if mask_usd { None } else { Some(net_pnl) },
         profit_factor,
         by_setup: by_setup
@@ -571,5 +572,37 @@ mod tests {
         let full = serde_json::to_value(project_balance(&bal, false)).unwrap();
         assert_eq!(full["total"], 12345.67);
         assert_eq!(full["privacyMode"], "full");
+    }
+
+    #[test]
+    fn test_expectancy_r_uses_r_count_denominator_for_mixed_trades() {
+        let make_trade = |id: i64, pnl: f64, r_multiple: Option<f64>| {
+            let mut d = sample_detail();
+            d.trade.id = id;
+            d.trade.realized_pnl = pnl;
+            d.r_multiple = r_multiple;
+            d
+        };
+
+        // 5 trade total (3 win, 2 loss), tetapi hanya 2 trade memiliki r_multiple (1 win +3R, 1 loss -1R).
+        let trades = vec![
+            make_trade(1, 300.0, Some(3.0)),
+            make_trade(2, -100.0, Some(-1.0)),
+            make_trade(3, 150.0, None),
+            make_trade(4, 200.0, None),
+            make_trade(5, -50.0, None),
+        ];
+
+        let summary = compute_performance_summary(&trades, true);
+        assert_eq!(summary.total_trades, 5);
+        assert_eq!(summary.wins, 3);
+        assert_eq!(summary.losses, 2);
+        assert_eq!(summary.breakeven, 0);
+        assert!((summary.win_rate - 60.0).abs() < 1e-9);
+        assert_eq!(summary.trades_with_r, 2);
+        assert_eq!(summary.total_r, Some(2.0));
+        assert_eq!(summary.avg_r, Some(1.0));
+        // Ekspektasi berbasis r_count=2: (1/2 * 3.0) - (1/2 * 1.0) = 1.0
+        assert!((summary.expectancy_r.unwrap() - 1.0).abs() < 1e-9);
     }
 }

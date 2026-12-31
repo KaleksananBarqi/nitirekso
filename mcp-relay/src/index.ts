@@ -1,18 +1,19 @@
+import { McpRelaySession } from "./relay-do";
 import {
-  McpRelaySession,
   TOKEN_HASH_HEADER,
   extractBearerToken,
+  extractConnectRelayId,
+  extractMcpRelayId,
   isValidRelayId,
   isValidTokenHash,
+  isWebSocketUpgrade,
   jsonRpcError,
   type RelayEnv,
-} from "./relay-do";
+} from "./shared";
 
 export { McpRelaySession };
 export type Env = RelayEnv;
 
-const CONNECT_PATH = /^\/connect\/([^/]+)$/;
-const MCP_PATH = /^\/r\/([^/]+)\/mcp$/;
 const MAX_BODY_BYTES = 262_144;
 
 async function readBoundedBody(request: Request): Promise<Uint8Array | null> {
@@ -66,15 +67,13 @@ const worker = {
       );
     }
 
-    const connectMatch = CONNECT_PATH.exec(url.pathname);
-    if (connectMatch && request.method === "GET") {
-      const relayId = connectMatch[1] ?? "";
-      if (!isValidRelayId(relayId)) {
+    const connectRelayId = extractConnectRelayId(url.pathname);
+    if (connectRelayId !== null && request.method === "GET") {
+      if (!isValidRelayId(connectRelayId)) {
         return Response.json({ error: "Invalid relayId" }, { status: 400 });
       }
 
-      const upgradeHeader = request.headers.get("Upgrade");
-      if (upgradeHeader?.toLowerCase() !== "websocket") {
+      if (!isWebSocketUpgrade(request)) {
         return Response.json(
           { error: "Expected WebSocket upgrade" },
           { status: 400 },
@@ -89,14 +88,13 @@ const worker = {
         );
       }
 
-      const stub = env.MCP_RELAY_DO.get(env.MCP_RELAY_DO.idFromName(relayId));
+      const stub = env.MCP_RELAY_DO.get(env.MCP_RELAY_DO.idFromName(connectRelayId));
       return stub.fetch(request);
     }
 
-    const mcpMatch = MCP_PATH.exec(url.pathname);
-    if (mcpMatch && request.method === "POST") {
-      const relayId = mcpMatch[1] ?? "";
-      if (!isValidRelayId(relayId)) {
+    const mcpRelayId = extractMcpRelayId(url.pathname);
+    if (mcpRelayId !== null && request.method === "POST") {
+      if (!isValidRelayId(mcpRelayId)) {
         return jsonRpcError(400, -32600, "Invalid relayId");
       }
 
@@ -112,7 +110,7 @@ const worker = {
 
       const forwardHeaders = new Headers(request.headers);
       forwardHeaders.delete("content-length");
-      const stub = env.MCP_RELAY_DO.get(env.MCP_RELAY_DO.idFromName(relayId));
+      const stub = env.MCP_RELAY_DO.get(env.MCP_RELAY_DO.idFromName(mcpRelayId));
       return stub.fetch(
         new Request(request.url, {
           method: "POST",

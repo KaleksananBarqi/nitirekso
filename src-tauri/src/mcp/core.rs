@@ -1,8 +1,12 @@
 use super::audit::{McpAuditLog, McpAuditStatus, McpSource};
+use super::http_server::McpToolBackend;
 use super::tools::{execute_tool, tool_definitions, ToolError, ToolExecutionContext};
+use crate::db::DbState;
+use crate::vault::VaultState;
 use serde_json::{json, Value};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
+use tauri::Manager;
 
 pub const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 pub const JSONRPC_PARSE_ERROR: i64 = -32700;
@@ -206,6 +210,43 @@ pub fn handle_json_rpc(
             None,
         ),
     }
+}
+
+/// Menjalankan dispatcher JSON-RPC di blocking pool agar transport async tetap responsif.
+pub async fn dispatch_json_rpc_async(
+    backend: McpToolBackend,
+    audit: Arc<Mutex<McpAuditLog>>,
+    source: McpSource,
+    raw_body: String,
+    mask_usd: bool,
+    allow_write: bool,
+) -> Result<McpCoreResponse, tokio::task::JoinError> {
+    tokio::task::spawn_blocking(move || match backend {
+        McpToolBackend::Tauri(app_handle) => {
+            let db = app_handle.state::<DbState>();
+            let vault = app_handle.state::<VaultState>();
+            let ctx = ToolExecutionContext {
+                conn: &db.conn,
+                vault: Some(&vault),
+                app_handle: Some(&app_handle),
+                mask_usd,
+                allow_write,
+            };
+            handle_json_rpc(&ctx, &audit, source, &raw_body)
+        }
+        #[cfg(test)]
+        McpToolBackend::Memory(conn) => {
+            let ctx = ToolExecutionContext {
+                conn: &conn,
+                vault: None,
+                app_handle: None,
+                mask_usd,
+                allow_write,
+            };
+            handle_json_rpc(&ctx, &audit, source, &raw_body)
+        }
+    })
+    .await
 }
 
 #[cfg(test)]

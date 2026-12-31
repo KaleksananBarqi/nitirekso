@@ -1,9 +1,6 @@
 use super::audit::{McpAuditLog, McpSource};
 use super::config::McpLocalConfig;
-use super::core::handle_json_rpc;
-use super::tools::ToolExecutionContext;
-use crate::db::DbState;
-use crate::vault::VaultState;
+use super::core::dispatch_json_rpc_async;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
@@ -15,7 +12,7 @@ use rusqlite::Connection;
 use serde_json::json;
 use std::sync::{Arc, Mutex, RwLock};
 use subtle::ConstantTimeEq;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -197,31 +194,14 @@ async fn handle_mcp_post(
     let audit = state.audit.clone();
     let backend = state.backend.clone();
 
-    let result = tokio::task::spawn_blocking(move || match backend {
-        McpToolBackend::Tauri(app_handle) => {
-            let db = app_handle.state::<DbState>();
-            let vault = app_handle.state::<VaultState>();
-            let ctx = ToolExecutionContext {
-                conn: &db.conn,
-                vault: Some(&vault),
-                app_handle: Some(&app_handle),
-                mask_usd,
-                allow_write,
-            };
-            handle_json_rpc(&ctx, &audit, McpSource::Local, &raw_body)
-        }
-        #[cfg(test)]
-        McpToolBackend::Memory(conn) => {
-            let ctx = ToolExecutionContext {
-                conn: &conn,
-                vault: None,
-                app_handle: None,
-                mask_usd,
-                allow_write,
-            };
-            handle_json_rpc(&ctx, &audit, McpSource::Local, &raw_body)
-        }
-    })
+    let result = dispatch_json_rpc_async(
+        backend,
+        audit,
+        McpSource::Local,
+        raw_body,
+        mask_usd,
+        allow_write,
+    )
     .await;
 
     match result {

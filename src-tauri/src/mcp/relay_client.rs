@@ -1,11 +1,8 @@
 use super::audit::{McpAuditLog, McpAuditStatus, McpSource};
 use super::config::McpLocalConfig;
-use super::core::handle_json_rpc;
+use super::core::dispatch_json_rpc_async;
 use super::http_server::McpToolBackend;
-use super::tools::ToolExecutionContext;
 use super::RelayState;
-use crate::db::DbState;
-use crate::vault::VaultState;
 use futures_util::{SinkExt, StreamExt};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -15,7 +12,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
-use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::connect_async;
@@ -277,31 +273,14 @@ async fn handle_incoming_text(
 
     // Jalankan handler JSON-RPC di blocking pool agar heartbeat dan shutdown tetap responsif.
     tokio::spawn(async move {
-        let result = tokio::task::spawn_blocking(move || match backend {
-            McpToolBackend::Tauri(app_handle) => {
-                let db = app_handle.state::<DbState>();
-                let vault = app_handle.state::<VaultState>();
-                let ctx = ToolExecutionContext {
-                    conn: &db.conn,
-                    vault: Some(&vault),
-                    app_handle: Some(&app_handle),
-                    mask_usd,
-                    allow_write,
-                };
-                handle_json_rpc(&ctx, &audit, McpSource::Relay, &raw_body)
-            }
-            #[cfg(test)]
-            McpToolBackend::Memory(conn) => {
-                let ctx = ToolExecutionContext {
-                    conn: &conn,
-                    vault: None,
-                    app_handle: None,
-                    mask_usd,
-                    allow_write,
-                };
-                handle_json_rpc(&ctx, &audit, McpSource::Relay, &raw_body)
-            }
-        })
+        let result = dispatch_json_rpc_async(
+            backend,
+            audit,
+            McpSource::Relay,
+            raw_body,
+            mask_usd,
+            allow_write,
+        )
         .await;
 
         let out_frame = match result {
