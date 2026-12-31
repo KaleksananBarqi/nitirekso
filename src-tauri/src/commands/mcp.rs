@@ -54,7 +54,7 @@ mod mobile {
     use super::MutationResult;
     use serde::{Deserialize, Serialize};
 
-    const DEFAULT_RELAY_URL: &str = "https://mcp-relay.nitirekso.workers.dev";
+    const DEFAULT_RELAY_URL: &str = "";
     const MOBILE_UNSUPPORTED_MSG: &str = "MCP Bridge hanya tersedia di aplikasi desktop.";
 
     #[derive(Debug, Clone, Serialize, Deserialize)]

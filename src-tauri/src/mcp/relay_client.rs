@@ -546,8 +546,8 @@ mod tests {
     #[test]
     fn test_build_ws_connect_url_converts_scheme_and_trims_slashes() {
         assert_eq!(
-            build_ws_connect_url("https://mcp-relay.nitirekso.workers.dev/", "relay-123").unwrap(),
-            "wss://mcp-relay.nitirekso.workers.dev/connect/relay-123"
+            build_ws_connect_url("https://nitirekso-mcp-relay.contoh.workers.dev/", "relay-123").unwrap(),
+            "wss://nitirekso-mcp-relay.contoh.workers.dev/connect/relay-123"
         );
         assert_eq!(
             build_ws_connect_url("http://127.0.0.1:8787///", "dev_id").unwrap(),

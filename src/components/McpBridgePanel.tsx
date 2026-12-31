@@ -256,7 +256,6 @@ export function McpBridgePanel(): React.JSX.Element {
     const [portError, setPortError] = useState<string | null>(null)
     const [portSaved, setPortSaved] = useState(false)
 
-    const [customRelayOpen, setCustomRelayOpen] = useState(false)
     const [customRelayDraft, setCustomRelayDraft] = useState('')
     const [customRelayError, setCustomRelayError] = useState<string | null>(null)
     const [customRelaySaved, setCustomRelaySaved] = useState(false)
@@ -289,9 +288,6 @@ export function McpBridgePanel(): React.JSX.Element {
             setStatus(s)
             setPortDraft(String(s.port))
             setCustomRelayDraft(s.customRelayUrl ?? '')
-            if (s.customRelayUrl) {
-                setCustomRelayOpen(true)
-            }
             setAuditLogs(logs)
         } catch (err) {
             setError(err instanceof Error ? err.message : t('settings.mcp.loadError'))
@@ -554,91 +550,84 @@ export function McpBridgePanel(): React.JSX.Element {
                         </div>
                     </div>
 
-                    {/* Remote MCP Toggle + Collapsible Custom Relay URL */}
+                    {/* Remote MCP Toggle + User-Owned Cloudflare Relay URL */}
                     <div className="flex flex-col gap-3 rounded-lg bg-background p-3.5 ring-1 ring-border/40">
                         <ToggleSwitch
                             id="mcp-remote-toggle"
                             checked={Boolean(activeStatus?.remoteEnabled)}
-                            disabled={busy || !activeStatus}
+                            disabled={
+                                busy ||
+                                !activeStatus ||
+                                (!activeStatus.effectiveRelayUrl && !activeStatus.remoteEnabled)
+                            }
                             onChange={(next) => void applyConfig({ remoteEnabled: next })}
                             label={t('settings.mcp.remote.toggleLabel')}
                             description={t('settings.mcp.remote.toggleDesc')}
                         />
 
-                        <div className="border-t border-border/40 pt-2.5">
-                            <button
-                                type="button"
-                                aria-expanded={customRelayOpen}
-                                aria-controls="mcp-custom-relay-panel"
-                                onClick={() => setCustomRelayOpen((prev) => !prev)}
-                                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg bg-muted/50 px-3 text-left text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-9"
-                            >
-                                <span>{t('settings.mcp.customRelay.toggle')}</span>
-                                <span aria-hidden="true" className="text-muted-foreground">
-                                    {customRelayOpen ? '-' : '+'}
-                                </span>
-                            </button>
+                        {activeStatus && !activeStatus.effectiveRelayUrl && (
+                            <p className="rounded-lg bg-muted/55 px-3 py-2 text-[11px] text-muted-foreground">
+                                {t('settings.mcp.customRelay.requiredHint')}
+                            </p>
+                        )}
 
-                            {customRelayOpen && (
-                                <div
-                                    id="mcp-custom-relay-panel"
-                                    className="mt-3 flex flex-col gap-3 rounded-lg bg-muted/35 p-3"
-                                >
-                                    <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                        {t('settings.mcp.customRelay.desc')}
-                                    </p>
-                                    {activeStatus && (
-                                        <p className="font-mono text-[11px] text-foreground break-all">
-                                            {t('settings.mcp.customRelay.defaultLabel', {
-                                                url: activeStatus.effectiveRelayUrl
-                                            })}
-                                        </p>
-                                    )}
-                                    <Field
-                                        label={t('settings.mcp.customRelay.label')}
-                                        htmlFor="mcp-custom-relay-url"
-                                        error={customRelayError ?? undefined}
-                                    >
-                                        <TextInput
-                                            id="mcp-custom-relay-url"
-                                            type="url"
-                                            value={customRelayDraft}
-                                            disabled={busy || !activeStatus}
-                                            placeholder={t('settings.mcp.customRelay.placeholder')}
-                                            onChange={(e) => {
-                                                setCustomRelayDraft(e.target.value)
-                                                setCustomRelayError(null)
-                                            }}
-                                            className="min-h-11 font-mono text-xs sm:min-h-9"
-                                        />
-                                    </Field>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            variant="secondary"
-                                            disabled={busy || !activeStatus}
-                                            onClick={() => void handleSaveCustomRelay()}
-                                            className="min-h-11 sm:min-h-9"
-                                        >
-                                            {t('settings.mcp.customRelay.save')}
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={busy || !activeStatus || !activeStatus.customRelayUrl}
-                                            onClick={() => void handleResetCustomRelay()}
-                                            className="min-h-11 sm:min-h-9"
-                                        >
-                                            {t('settings.mcp.customRelay.reset')}
-                                        </Button>
-                                        {customRelaySaved && (
-                                            <Badge tone="profit">
-                                                {t('settings.mcp.customRelay.saved')}
-                                            </Badge>
-                                        )}
-                                    </div>
-                                </div>
+                        <div
+                            id="mcp-custom-relay-panel"
+                            className="flex flex-col gap-3 border-t border-border/40 pt-3"
+                        >
+                            <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                {t('settings.mcp.customRelay.desc')}
+                            </p>
+                            {activeStatus?.effectiveRelayUrl && (
+                                <p className="font-mono text-[11px] text-foreground break-all">
+                                    {t('settings.mcp.customRelay.defaultLabel', {
+                                        url: activeStatus.effectiveRelayUrl
+                                    })}
+                                </p>
                             )}
+                            <Field
+                                label={t('settings.mcp.customRelay.label')}
+                                htmlFor="mcp-custom-relay-url"
+                                error={customRelayError ?? undefined}
+                            >
+                                <TextInput
+                                    id="mcp-custom-relay-url"
+                                    type="url"
+                                    value={customRelayDraft}
+                                    disabled={busy || !activeStatus}
+                                    placeholder={t('settings.mcp.customRelay.placeholder')}
+                                    onChange={(e) => {
+                                        setCustomRelayDraft(e.target.value)
+                                        setCustomRelayError(null)
+                                    }}
+                                    className="min-h-11 font-mono text-xs sm:min-h-9"
+                                />
+                            </Field>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    disabled={busy || !activeStatus}
+                                    onClick={() => void handleSaveCustomRelay()}
+                                    className="min-h-11 sm:min-h-9"
+                                >
+                                    {t('settings.mcp.customRelay.save')}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={busy || !activeStatus || !activeStatus.customRelayUrl}
+                                    onClick={() => void handleResetCustomRelay()}
+                                    className="min-h-11 sm:min-h-9"
+                                >
+                                    {t('settings.mcp.customRelay.reset')}
+                                </Button>
+                                {customRelaySaved && (
+                                    <Badge tone="profit">
+                                        {t('settings.mcp.customRelay.saved')}
+                                    </Badge>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -733,6 +722,7 @@ export function McpBridgePanel(): React.JSX.Element {
                                 id="mcp-remote-endpoint"
                                 readOnly
                                 value={activeStatus?.remoteEndpoint ?? ''}
+                                placeholder={t('settings.mcp.endpoint.remoteEmpty')}
                                 className="min-h-11 font-mono text-xs sm:min-h-9"
                             />
                             <Button
@@ -944,16 +934,22 @@ export function McpBridgePanel(): React.JSX.Element {
                                         <li>{t('settings.mcp.guide.remote.step3')}</li>
                                     </ol>
 
-                                    <SnippetBlock
-                                        title={t('settings.mcp.guide.remote.snippetTitle')}
-                                        code={remoteSnippet}
-                                        copied={copiedKey === 'remoteSnippet'}
-                                        copyLabel={t('settings.mcp.action.copy')}
-                                        copiedLabel={t('settings.mcp.action.copied')}
-                                        onCopy={() =>
-                                            void handleCopy('remoteSnippet', remoteSnippet)
-                                        }
-                                    />
+                                    {activeStatus.remoteEndpoint ? (
+                                        <SnippetBlock
+                                            title={t('settings.mcp.guide.remote.snippetTitle')}
+                                            code={remoteSnippet}
+                                            copied={copiedKey === 'remoteSnippet'}
+                                            copyLabel={t('settings.mcp.action.copy')}
+                                            copiedLabel={t('settings.mcp.action.copied')}
+                                            onCopy={() =>
+                                                void handleCopy('remoteSnippet', remoteSnippet)
+                                            }
+                                        />
+                                    ) : (
+                                        <p className="rounded-lg bg-muted/45 px-3 py-2 text-[11px] text-muted-foreground">
+                                            {t('settings.mcp.endpoint.remoteEmpty')}
+                                        </p>
+                                    )}
 
                                     <p className="rounded-lg bg-muted/55 px-3 py-2 text-[11px] text-muted-foreground">
                                         {t('settings.mcp.guide.remote.offlineNote')}

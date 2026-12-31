@@ -96,7 +96,7 @@ export interface InMemoryMockState {
     logs?: LogEntry[]
 }
 
-const DEFAULT_MOCK_RELAY_URL = 'https://mcp-relay.nitirekso.workers.dev'
+const DEFAULT_MOCK_RELAY_URL = ''
 
 function createMockMcpToken(): string {
     let hex = ''
@@ -120,7 +120,7 @@ function createDefaultMockMcpStatus(): McpStatus {
         customRelayUrl: null,
         effectiveRelayUrl: DEFAULT_MOCK_RELAY_URL,
         relayId,
-        remoteEndpoint: `${DEFAULT_MOCK_RELAY_URL}/r/${relayId}/mcp`,
+        remoteEndpoint: '',
         maskUsd: true,
         allowWrite: false,
         authToken: createMockMcpToken(),
@@ -1208,18 +1208,28 @@ export class InMemoryMockAdapter implements IpcClient {
             if (payload.customRelayUrl !== undefined) {
                 if (payload.customRelayUrl === null || payload.customRelayUrl.trim() === '') {
                     next.customRelayUrl = null
+                    if (next.relayUrl.trim() === '') {
+                        next.remoteEnabled = false
+                        next.relayState = 'disconnected'
+                    }
                 } else {
                     const trimmed = payload.customRelayUrl.trim().replace(/\/+$/, '')
-                    const lower = trimmed.toLowerCase()
-                    const valid =
-                        lower.startsWith('https://') ||
-                        lower.startsWith('http://127.0.0.1') ||
-                        lower.startsWith('http://localhost')
+                    let valid = false
+                    try {
+                        const parsed = new URL(trimmed)
+                        const host = parsed.hostname.toLowerCase()
+                        valid =
+                            parsed.protocol === 'https:' ||
+                            (parsed.protocol === 'http:' &&
+                                (host === '127.0.0.1' || host === 'localhost' || host === '[::1]'))
+                    } catch {
+                        valid = false
+                    }
                     if (!valid) {
                         return err(
                             createAppError(
                                 'MCP_CONFIG_UPDATE_FAILED',
-                                'Custom Relay URL wajib memakai https:// (atau http://127.0.0.1/localhost untuk pengembangan lokal).'
+                                'URL Relay Cloudflare wajib memakai https:// (atau http://127.0.0.1/localhost untuk pengembangan lokal).'
                             )
                         )
                     }
@@ -1228,9 +1238,19 @@ export class InMemoryMockAdapter implements IpcClient {
             }
 
             next.effectiveRelayUrl = next.customRelayUrl ?? next.relayUrl
-            next.remoteEndpoint = `${next.effectiveRelayUrl}/r/${next.relayId}/mcp`
+            next.remoteEndpoint = next.effectiveRelayUrl
+                ? `${next.effectiveRelayUrl}/r/${next.relayId}/mcp`
+                : ''
 
             if (payload.remoteEnabled !== undefined) {
+                if (payload.remoteEnabled && next.effectiveRelayUrl.trim() === '') {
+                    return err(
+                        createAppError(
+                            'MCP_CONFIG_UPDATE_FAILED',
+                            'Isi URL Relay Cloudflare milik kamu terlebih dahulu sebelum mengaktifkan Remote MCP.'
+                        )
+                    )
+                }
                 next.remoteEnabled = payload.remoteEnabled
                 next.relayState = payload.remoteEnabled ? 'connected' : 'disconnected'
             }

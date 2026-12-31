@@ -394,8 +394,10 @@ describe('InMemoryMockAdapter', () => {
             expect(statusRes.data.localEndpoint).toBe('http://127.0.0.1:47850/mcp')
             expect(statusRes.data.remoteEnabled).toBe(false)
             expect(statusRes.data.relayState).toBe('disconnected')
-            expect(statusRes.data.relayUrl).toBe('https://mcp-relay.nitirekso.workers.dev')
+            expect(statusRes.data.relayUrl).toBe('')
             expect(statusRes.data.customRelayUrl).toBeNull()
+            expect(statusRes.data.effectiveRelayUrl).toBe('')
+            expect(statusRes.data.remoteEndpoint).toBe('')
             expect(statusRes.data.maskUsd).toBe(true)
             expect(statusRes.data.allowWrite).toBe(false)
             expect(statusRes.data.authToken.length).toBe(64)
@@ -418,9 +420,11 @@ describe('InMemoryMockAdapter', () => {
                 expect(badPort.error.code).toBe('MCP_CONFIG_UPDATE_FAILED')
             }
 
-            // 4. Validasi Custom Relay URL non-https ditolak
+            // 4. Validasi URL relay non-https ditolak & remoteEnabled tanpa URL ditolak
             const badRelay = await mock.mcp.updateConfig({ customRelayUrl: 'http://evil.example' })
             expect(badRelay.ok).toBe(false)
+            const remoteWithoutUrl = await mock.mcp.updateConfig({ remoteEnabled: true })
+            expect(remoteWithoutUrl.ok).toBe(false)
 
             // 5. Update config valid (local + port + remote + custom relay + privacy + write)
             const updated = await mock.mcp.updateConfig({
@@ -447,14 +451,14 @@ describe('InMemoryMockAdapter', () => {
             expect(updated.data.allowWrite).toBe(true)
             expect(statusEvents).toEqual([true])
 
-            // 6. Reset custom relay URL ke default
+            // 6. Hapus URL relay otomatis mematikan Remote MCP (BYO Cloudflare)
             const resetRelay = await mock.mcp.updateConfig({ customRelayUrl: null })
             expect(resetRelay.ok).toBe(true)
             if (resetRelay.ok) {
                 expect(resetRelay.data.customRelayUrl).toBeNull()
-                expect(resetRelay.data.effectiveRelayUrl).toBe(
-                    'https://mcp-relay.nitirekso.workers.dev'
-                )
+                expect(resetRelay.data.effectiveRelayUrl).toBe('')
+                expect(resetRelay.data.remoteEndpoint).toBe('')
+                expect(resetRelay.data.remoteEnabled).toBe(false)
             }
 
             // 7. Rotate token menghasilkan token baru berbeda
@@ -671,11 +675,11 @@ describe('NativeTauriAdapter & Error Normalization', () => {
             localEndpoint: 'http://127.0.0.1:47850/mcp',
             remoteEnabled: false,
             relayState: 'disconnected' as const,
-            relayUrl: 'https://mcp-relay.nitirekso.workers.dev',
+            relayUrl: '',
             customRelayUrl: null,
-            effectiveRelayUrl: 'https://mcp-relay.nitirekso.workers.dev',
+            effectiveRelayUrl: '',
             relayId: 'relay-1',
-            remoteEndpoint: 'https://mcp-relay.nitirekso.workers.dev/r/relay-1/mcp',
+            remoteEndpoint: '',
             maskUsd: true,
             allowWrite: false,
             authToken: 'a'.repeat(64),

@@ -8,7 +8,8 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub const DEFAULT_MCP_PORT: u16 = 47850;
-pub const DEFAULT_RELAY_URL: &str = "https://mcp-relay.nitirekso.workers.dev";
+pub const DEFAULT_RELAY_URL: &str = "";
+const LEGACY_SHARED_RELAY_URL: &str = "https://mcp-relay.nitirekso.workers.dev";
 pub const CONFIG_FILE_NAME: &str = "mcp-config.json";
 pub const TOKEN_FILE_NAME: &str = "mcp-token.bin";
 pub const KEY_FILE_NAME: &str = "mcp-key.bin";
@@ -84,7 +85,12 @@ impl McpLocalConfig {
     }
 
     pub fn remote_endpoint(&self) -> String {
-        format!("{}/r/{}/mcp", self.effective_relay_url(), self.relay_id)
+        let effective = self.effective_relay_url();
+        if effective.is_empty() {
+            String::new()
+        } else {
+            format!("{}/r/{}/mcp", effective, self.relay_id)
+        }
     }
 }
 
@@ -238,8 +244,14 @@ pub fn load_or_create_config(dir: &Path) -> Result<McpLocalConfig, String> {
             .map_err(|e| format!("Gagal membaca konfigurasi lokal MCP: {}", e))?;
         let mut cfg: McpLocalConfig = serde_json::from_str(&raw)
             .map_err(|e| format!("Format mcp-config.json tidak valid: {}", e))?;
-        if cfg.relay_url.trim().is_empty() {
+        if cfg.relay_url.trim().trim_end_matches('/') == LEGACY_SHARED_RELAY_URL {
             cfg.relay_url = DEFAULT_RELAY_URL.to_string();
+            cfg.remote_enabled = if cfg.custom_relay_url.as_deref().map(str::trim).unwrap_or("").is_empty() {
+                false
+            } else {
+                cfg.remote_enabled
+            };
+            save_config(dir, &cfg)?;
         }
         if cfg.relay_id.trim().is_empty() {
             cfg.relay_id = Uuid::new_v4().to_string();
@@ -281,16 +293,14 @@ mod tests {
         assert!(!cfg.local_enabled);
         assert_eq!(cfg.port, 47850);
         assert!(!cfg.remote_enabled);
-        assert_eq!(cfg.relay_url, DEFAULT_RELAY_URL);
+        assert_eq!(cfg.relay_url, "");
         assert!(cfg.custom_relay_url.is_none());
         assert!(cfg.mask_usd);
         assert!(!cfg.allow_write);
         assert!(!cfg.relay_id.is_empty());
         assert_eq!(cfg.local_endpoint(), "http://127.0.0.1:47850/mcp");
-        assert_eq!(
-            cfg.remote_endpoint(),
-            format!("{}/r/{}/mcp", DEFAULT_RELAY_URL, cfg.relay_id)
-        );
+        assert_eq!(cfg.effective_relay_url(), "");
+        assert_eq!(cfg.remote_endpoint(), "");
 
         let mut custom = cfg.clone();
         custom.custom_relay_url = Some("  https://relay.contoh.dev/// ".to_string());

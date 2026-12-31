@@ -63,7 +63,7 @@ describe('McpBridgePanel helpers & snippets', () => {
 
     it('menghasilkan snippet JSON Streamable HTTP lokal, stdio fallback, dan remote yang valid', () => {
         const localEndpoint = 'http://127.0.0.1:48123/mcp'
-        const remoteEndpoint = 'https://mcp-relay.nitirekso.workers.dev/r/relay-abc/mcp'
+        const remoteEndpoint = 'https://nitirekso-mcp-relay.user-anda.workers.dev/r/relay-abc/mcp'
         const token = 'tok_secret_123456'
 
         const localParsed = JSON.parse(buildLocalHttpConfigSnippet(localEndpoint, token))

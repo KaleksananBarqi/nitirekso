@@ -317,11 +317,12 @@ impl McpRuntimeState {
             }
         }
 
-        if remote_enabled {
+        let should_start_relay = remote_enabled && !effective_relay_url.trim().is_empty();
+        if should_start_relay {
             self.start_relay_with_config(effective_relay_url, relay_id);
         }
 
-        if local_enabled || remote_enabled {
+        if local_enabled || should_start_relay {
             self.emit_status_changed();
         }
     }
@@ -359,17 +360,27 @@ impl McpRuntimeState {
             }
             next_cfg.port = port;
         }
-        if let Some(remote_enabled) = payload.remote_enabled {
-            next_cfg.remote_enabled = remote_enabled;
-        }
         if let Some(custom_opt) = payload.custom_relay_url {
             next_cfg.custom_relay_url = normalize_custom_relay_url(custom_opt)?;
+            if next_cfg.custom_relay_url.is_none() && next_cfg.relay_url.trim().is_empty() {
+                next_cfg.remote_enabled = false;
+            }
+        }
+        if let Some(remote_enabled) = payload.remote_enabled {
+            next_cfg.remote_enabled = remote_enabled;
         }
         if let Some(mask_usd) = payload.mask_usd {
             next_cfg.mask_usd = mask_usd;
         }
         if let Some(allow_write) = payload.allow_write {
             next_cfg.allow_write = allow_write;
+        }
+
+        if next_cfg.remote_enabled && next_cfg.effective_relay_url().is_empty() {
+            return Err(
+                "Isi URL Relay Cloudflare milik kamu terlebih dahulu sebelum mengaktifkan Remote MCP."
+                    .to_string(),
+            );
         }
 
         let need_restart = next_cfg.local_enabled && (!prev_enabled || prev_port != next_cfg.port);
@@ -429,7 +440,7 @@ impl McpRuntimeState {
             .map(|c| (c.remote_enabled, c.effective_relay_url(), c.relay_id.clone()))
             .unwrap_or_else(|_| (false, config::DEFAULT_RELAY_URL.to_string(), String::new()));
 
-        if remote_enabled {
+        if remote_enabled && !effective_relay_url.trim().is_empty() {
             // Tunggu koneksi WebSocket lama tertutup penuh agar DO tidak menolak tokenHash baru dengan 401.
             self.stop_relay_and_wait().await;
             self.start_relay_with_config(effective_relay_url, relay_id);
@@ -484,5 +495,48 @@ mod tests {
             explicit_value.custom_relay_url,
             Some(Some("https://x.dev".to_string()))
         );
+    }
+
+    #[tokio::test]
+    async fn test_apply_config_requires_user_relay_url_for_remote_mcp() {
+        let dir = std::env::temp_dir().join(format!(
+            "nitirekso-mcp-state-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = McpRuntimeState::new(dir.clone());
+
+        let err = state
+            .apply_config_update(UpdateMcpConfigPayload {
+                remote_enabled: Some(true),
+                ..Default::default()
+            })
+            .await
+            .unwrap_err();
+        assert!(err.contains("URL Relay Cloudflare"));
+
+        let saved = state
+            .apply_config_update(UpdateMcpConfigPayload {
+                custom_relay_url: Some(Some("https://relay-saya.workers.dev".to_string())),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(saved.effective_relay_url, "https://relay-saya.workers.dev");
+        assert!(!saved.remote_endpoint.is_empty());
+
+        let cleared = state
+            .apply_config_update(UpdateMcpConfigPayload {
+                custom_relay_url: Some(None),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(cleared.effective_relay_url, "");
+        assert_eq!(cleared.remote_endpoint, "");
+        assert!(!cleared.remote_enabled);
+
+        state.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

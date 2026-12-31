@@ -81,25 +81,31 @@ Simpan konfigurasi lalu muat ulang client AI. Setiap panggilan tool akan langsun
 
 ## 3. Cara Mengaktifkan Remote MCP / Luar LAN (Muse AI & Cloud Harness)
 
-Gunakan mode ini jika harness AI berada di cloud atau perangkat berbeda (misalnya Muse AI) tanpa perlu membuka terminal, tanpa port-forwarding router, dan tanpa akun Cloudflare.
+**nitirekso** tidak mengoperasikan server relay bersama untuk semua pengguna. Untuk keamanan dan kemandirian penuh, setiap pengguna yang ingin memakai akses luar LAN (seperti Muse AI) men-deploy **`mcp-relay/`** ke akun **Cloudflare Workers Free Plan** miliknya sendiri (gratis, tanpa kartu kredit, dan zero-storage).
 
-1. Di **Pengaturan -> MCP / AI Bridge**, nyalakan toggle **Aktifkan Remote MCP (Luar LAN / Managed Relay)**.
-2. Tunggu beberapa detik hingga badge status berubah menjadi **Relay Tersambung**.
-   - Aplikasi akan membuka koneksi WebSocket keluar ke `wss://mcp-relay.nitirekso.workers.dev/connect/<relayId>` (atau URL kustom jika diatur) dengan heartbeat ping tiap `30 detik`.
-   - Jika jaringan sempat terputus (ganti Wi-Fi atau laptop bangun dari sleep), client otomatis menyambung ulang dengan exponential backoff + jitter hingga maksimal `30 detik`.
-3. Pada kartu **Kredensial Koneksi & Panduan**, salin **Endpoint Remote (Managed Relay)** dengan format:
+> Jika kamu hanya memakai AI di komputer yang sama (Antigravity, Cursor, Claude Desktop), kamu cukup memakai **Local MCP** (Bagian 2) dan **tidak perlu** akun Cloudflare sama sekali.
+
+1. Siapkan akun Cloudflare gratis dan deploy `mcp-relay/` mengikuti **Bagian 7** di bawah hingga kamu mendapatkan URL Worker milik sendiri, misalnya:
    ```text
-   https://mcp-relay.nitirekso.workers.dev/r/<relayId>/mcp
+   https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev
+   ```
+2. Buka **Pengaturan -> MCP / AI Bridge**, masukkan URL tersebut ke kolom **URL Relay Cloudflare**, lalu klik **Simpan URL**.
+3. Nyalakan toggle **Aktifkan Remote MCP (Luar LAN / Cloudflare Pribadi)** dan tunggu beberapa detik hingga badge status berubah menjadi **Relay Tersambung**.
+   - Aplikasi akan membuka koneksi WebSocket keluar ke `wss://<worker-kamu>/connect/<relayId>` dengan heartbeat ping tiap `30 detik`.
+   - Jika jaringan sempat terputus (ganti Wi-Fi atau laptop bangun dari sleep), client otomatis menyambung ulang dengan exponential backoff + jitter hingga maksimal `30 detik`.
+4. Pada kartu **Kredensial Koneksi & Panduan**, salin **Endpoint Remote (Cloudflare Worker Pribadi)** dengan format:
+   ```text
+   https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev/r/<relayId>/mcp
    ```
    lalu salin **Bearer Token** aktif.
-4. Buka menu **Remote MCP** di Muse AI atau harness cloud pilihanmu dan tempel URL endpoint serta header autentikasi Bearer Token tersebut. Untuk harness berbasis JSON, formatnya sama seperti berikut:
+5. Buka menu **Remote MCP** di Muse AI atau harness cloud pilihanmu dan tempel URL endpoint serta header autentikasi Bearer Token tersebut. Untuk harness berbasis JSON, formatnya sama seperti berikut:
 
 ```json
 {
   "mcpServers": {
     "nitirekso": {
       "type": "streamable-http",
-      "url": "https://mcp-relay.nitirekso.workers.dev/r/<relayId>/mcp",
+      "url": "https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev/r/<relayId>/mcp",
       "headers": {
         "Authorization": "Bearer GANTI_DENGAN_TOKEN_DARI_SETTINGS"
       }
@@ -202,9 +208,9 @@ Saat toggle **Izinkan Agen Menulis Jurnal & Review** dinyalakan (`ON`), hanya 3 
 
 ---
 
-## 7. Panduan Self-Host `Managed Relay` Gratis di Cloudflare
+## 7. Panduan Pasang `Managed Relay` Gratis di Akun Cloudflare Pribadi
 
-Secara bawaan, **nitirekso** memakai instance relay publik gratis dan zero-storage di `https://mcp-relay.nitirekso.workers.dev`. Jika kamu ingin mengoperasikan relay sendiri di akun Cloudflare pribadi (sepenuhnya masuk kuota **Cloudflare Workers Free Plan** berkat SQLite-backed Durable Objects dan WebSocket Hibernation), ikuti langkah berikut:
+**nitirekso** tidak menyediakan server relay bersama agar setiap pengguna memegang kendali penuh atas infrastruktur dan kuota miliknya sendiri. Seluruh kode relay ada di folder `mcp-relay/` dalam repositori ini dan sepenuhnya masuk kuota **Cloudflare Workers Free Plan** berkat SQLite-backed Durable Objects dan WebSocket Hibernation.
 
 ### Prasyarat
 - Node.js 18+ dan NPM.
@@ -252,12 +258,11 @@ Jika belum punya akun Cloudflare, siapkan dulu (gratis, tanpa kartu kredit):
    ```
    Respons normal: `{"ok":true,"service":"nitirekso-mcp-relay"}`.
 
-### Hubungkan `nitirekso` ke Relay Self-Host Kamu
+### Hubungkan `nitirekso` ke Relay Cloudflare Milikmu
 
 1. Buka **nitirekso Desktop -> Pengaturan -> MCP / AI Bridge**.
-2. Pada kartu **Status & Kontrol Utama**, klik **Atur Custom Relay URL (opsional)**.
-3. Masukkan URL Worker hasil deploy (wajib `https://`, tanpa trailing slash), lalu klik **Simpan URL**.
-4. Pastikan toggle **Aktifkan Remote MCP (Luar LAN / Managed Relay)** menyala dan tunggu status menjadi **Relay Tersambung**.
-5. Salin ulang **Endpoint Remote (Managed Relay)** yang sekarang sudah mengarah ke URL kustom kamu, lalu perbarui konfigurasi di harness cloud.
+2. Pada blok Remote MCP, masukkan URL Worker hasil deploy ke kolom **URL Relay Cloudflare** (wajib `https://`, tanpa trailing slash), lalu klik **Simpan URL**.
+3. Nyalakan toggle **Aktifkan Remote MCP (Luar LAN / Cloudflare Pribadi)** dan tunggu status menjadi **Relay Tersambung**.
+4. Salin **Endpoint Remote (Cloudflare Worker Pribadi)** dan **Bearer Token**, lalu tempelkan ke konfigurasi harness cloud kamu.
 
-Untuk kembali memakai relay bawaan **nitirekso**, cukup klik tombol **Reset Bawaan** di bagian Custom Relay URL.
+Untuk memutus dan menghapus URL relay, klik tombol **Hapus URL** (toggle Remote MCP akan otomatis dinonaktifkan).

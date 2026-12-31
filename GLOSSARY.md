@@ -73,8 +73,8 @@ Antarmuka Model Context Protocol bawaan desktop `nitirekso` yang memungkinkan ag
 _Avoid_: API publik, plugin cloud, akses database langsung
 
 **Managed Relay**:
-Pipa penerus koneksi WebSocket tanpa penyimpanan (*zero-storage*) yang menghubungkan `MCP Bridge` lokal ke harness AI di luar jaringan lokal saat aplikasi aktif, dan otomatis memutus akses begitu aplikasi ditutup.
-_Avoid_: cloud server jurnal, sync server, proxy permanen
+Pipa penerus koneksi WebSocket tanpa penyimpanan (*zero-storage*) yang di-deploy masing-masing pengguna di akun Cloudflare Workers Free Plan miliknya sendiri untuk menghubungkan `MCP Bridge` lokal ke harness AI di luar jaringan lokal saat aplikasi aktif, dan otomatis memutus akses begitu aplikasi ditutup.
+_Avoid_: cloud server jurnal, sync server, proxy permanen, shared relay bersama
 
 **Mode Privasi MCP**:
 Kebijakan penyamaran nominal modal, saldo, PnL, dan biaya transaksi pada respons `MCP Bridge` sehingga agen eksternal hanya melihat rasio R-multiple, harga pasar publik, grade eksekusi, emosi, dan teks jurnal.
