@@ -85,13 +85,12 @@ Simpan konfigurasi lalu muat ulang client AI. Setiap panggilan tool akan langsun
 
 > Jika kamu hanya memakai AI di komputer yang sama (Antigravity, Cursor, Claude Desktop), kamu cukup memakai **Local MCP** (Bagian 2) dan **tidak perlu** akun Cloudflare sama sekali.
 
-1. Siapkan akun Cloudflare gratis dan deploy `mcp-relay/` mengikuti **Bagian 7** di bawah hingga kamu mendapatkan URL Worker milik sendiri, misalnya:
-   ```text
-   https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev
-   ```
-2. Buka **Pengaturan -> MCP / AI Bridge**, masukkan URL tersebut ke kolom **URL Relay Cloudflare**, lalu klik **Simpan URL**.
-3. Nyalakan toggle **Aktifkan Remote MCP (Luar LAN / Cloudflare Pribadi)** dan tunggu beberapa detik hingga badge status berubah menjadi **Relay Tersambung**.
-   - Aplikasi akan membuka koneksi WebSocket keluar ke `wss://<worker-kamu>/connect/<relayId>` dengan heartbeat ping tiap `30 detik`.
+1. Buka **Pengaturan -> MCP / AI Bridge**.
+2. Pada kartu **Status & Kontrol Utama** (tepat di bawah toggle **Remote MCP**), selesaikan panel **Pasang Relay Otomatis ke Cloudflare (Tanpa Terminal)** mengikuti **Bagian 7** di bawah.
+   - Kamu **tidak perlu** membuka terminal, tidak perlu GitHub, dan **tidak perlu** membuat Worker atau menempel kode apa pun di dashboard Cloudflare.
+   - Aplikasi otomatis mendeteksi `account_id` dan subdomain `workers.dev` milik akunmu sendiri, mengunggah Worker `nitirekso-mcp-relay`, mengisi URL menjadi `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`, dan langsung menyalakan **Remote MCP**.
+3. Tunggu beberapa detik hingga badge status berubah menjadi **Relay Tersambung**.
+   - Aplikasi membuka koneksi WebSocket keluar ke `wss://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev/connect/<relayId>` dengan heartbeat ping tiap `30 detik`.
    - Jika jaringan sempat terputus (ganti Wi-Fi atau laptop bangun dari sleep), client otomatis menyambung ulang dengan exponential backoff + jitter hingga maksimal `30 detik`.
 4. Pada kartu **Kredensial Koneksi & Panduan**, salin **Endpoint Remote (Cloudflare Worker Pribadi)** dengan format:
    ```text
@@ -213,37 +212,48 @@ Saat toggle **Izinkan Agen Menulis Jurnal & Review** dinyalakan (`ON`), hanya 3 
 **nitirekso** tidak menyediakan server relay bersama agar setiap pengguna memegang kendali penuh atas infrastruktur dan kuota miliknya sendiri. Seluruh kode relay ada di folder `mcp-relay/` dalam repositori ini dan sepenuhnya masuk kuota **Cloudflare Workers Free Plan** berkat SQLite-backed Durable Objects dan WebSocket Hibernation.
 
 ### Prasyarat
-- Node.js 18+ dan NPM.
-- Akun Cloudflare gratis (tidak perlu kartu kredit untuk Workers Free Plan).
+- Aplikasi desktop **nitirekso** terbaru.
+- Akun Cloudflare gratis (tanpa kartu kredit untuk Workers Free Plan).
+- **Tidak perlu** Node.js, NPM, GitHub, ataupun terminal.
 
 ### Langkah 1: Daftar Akun Cloudflare & Aktifkan `workers.dev` (Gratis)
 
 Jika belum punya akun Cloudflare, siapkan dulu (gratis, tanpa kartu kredit):
 
-1. Buka halaman daftar Cloudflare di [https://dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
+1. Buka halaman daftar Cloudflare di [https://dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) (atau klik tombol **Buka Cloudflare Sign Up** di kartu **Status & Kontrol Utama**).
 2. Daftar memakai **Email** dan **Password** (atau login dengan akun Google), lalu klik **Sign up**.
 3. Buka kotak masuk email kamu dan klik tautan **verifikasi email** dari Cloudflare.
 4. Setelah masuk ke dashboard [https://dash.cloudflare.com](https://dash.cloudflare.com), **lewati** prompt **Add a domain** jika muncul (kamu tidak perlu membeli atau menghubungkan domain sendiri).
 5. Di menu kiri dashboard, buka **Compute (Workers) -> Workers & Pages**.
 6. Pilih paket **Free** (USD 0/bulan, tanpa kartu kredit).
-7. Saat diminta membuat subdomain **`workers.dev`**, ketik nama subdomain pilihanmu (misalnya `nitirekso` atau username kamu) lalu simpan. URL Worker nanti akan berbentuk `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`.
+7. Saat diminta membuat subdomain **`workers.dev`**, ketik nama subdomain pilihanmu (misalnya `budi-trader` atau username kamu) lalu simpan.
+   - **Penting:** Berhenti di sini. Kamu **tidak perlu** menekan *Create Worker*, membuat Worker "Hello World!", atau menempel kode apa pun di dashboard Cloudflare. Kode relay sudah tertanam di dalam **nitirekso**.
 
 ### Langkah 2: Pasang Otomatis dari Dalam Aplikasi (Tanpa Terminal)
 
-1. Di tab **Cloud / Remote** pada **Pengaturan -> MCP / AI Bridge**, klik tombol **Buat API Token Cloudflare** (membuka [https://dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens)).
+1. Di **Pengaturan -> MCP / AI Bridge -> Kartu Status & Kontrol Utama**, klik tombol **Buat API Token Cloudflare** (membuka [https://dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens)).
 2. Pilih template **Edit Cloudflare Workers**, klik **Continue to summary**, lalu klik **Create Token**.
 3. Salin token yang tampil.
 4. Tempel token tersebut ke kolom **Cloudflare API Token** di **nitirekso**, lalu klik **Pasang Relay Otomatis**.
-   - **nitirekso** otomatis mendeteksi Account ID dan subdomain `workers.dev`, memasang Worker zero-storage `nitirekso-mcp-relay`, mengaktifkan URL `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`, menyimpan URL tersebut, dan menyalakan Remote MCP.
+   - **nitirekso** otomatis mendeteksi `account_id` dan subdomain `workers.dev` milik akunmu sendiri (100% dinamis per pengguna), memasang Worker zero-storage `nitirekso-mcp-relay`, mengaktifkan URL `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`, menyimpan URL tersebut, dan menyalakan **Remote MCP**.
    - Token Cloudflare hanya dipakai satu kali di memori selama proses pemasangan dan **tidak pernah disimpan** ke disk, database, log, maupun **Sync Vault**.
+5. *(Disarankan untuk keamanan)* Setelah status berubah menjadi **Relay Tersambung**, kamu boleh menghapus atau **Revoke** Cloudflare API Token tersebut di dashboard Cloudflare. Relay yang sudah terpasang akan tetap berjalan normal karena akses harian memakai **Bearer Token MCP** lokal.
+
+### Edge Case & Jebakan Umum Saat Setup Cloudflare
+
+| Edge Case / Masalah | Penyebab | Solusi |
+| --- | --- | --- |
+| Membuat Worker baru di dashboard lalu menempel URL seperti `https://summer-scene-xxxx.<subdomain>.workers.dev` | Worker tersebut adalah template kosong **"Hello World!"** bawaan Cloudflare (membalas HTTP `200 Hello World!`, bukan handshake WebSocket `101`). | Hapus URL itu dari menu manual, lalu gunakan form **Pasang Relay Otomatis** di kartu **Status & Kontrol Utama**. Kamu tidak perlu membuat Worker sendiri di dashboard. |
+| Pesan error menyebut **subdomain `workers.dev` belum aktif** (`HTTP 404`) | Akun Cloudflare baru belum memilih subdomain `workers.dev`. | Buka **Compute (Workers) -> Workers & Pages -> Free**, buat subdomain `workers.dev` pilihanmu, lalu klik **Pasang Relay Otomatis** lagi. |
+| Error `401` / `403` saat klik **Pasang Relay Otomatis** | Cloudflare API Token salah, kadaluarsa, atau tidak dibuat dari template yang memiliki izin Workers & Account. | Buat token baru memakai template **Edit Cloudflare Workers** di [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens). |
+| Mengira URL/subdomain seperti `kaleksanan-bam` harus sama untuk semua pengguna | Subdomain `workers.dev` unik milik setiap akun Cloudflare. | Tidak perlu meniru subdomain siapa pun. **nitirekso** membaca subdomain secara otomatis dari akun Cloudflare milik masing-masing pengguna (`https://nitirekso-mcp-relay.<subdomain-mu>.workers.dev`). |
+| Cloudflare API Token sempat terpapar atau dibagikan saat debugging | Token masih aktif dan memberi izin edit Worker di akunmu. | Segera **Roll / Revoke** token tersebut di dashboard Cloudflare. Relay yang sudah terpasang di akunmu tidak akan ikut mati. |
+| Menjalankan **Pasang Relay Otomatis** ulang setelah update aplikasi | Worker `nitirekso-mcp-relay` sudah pernah ada di akun Cloudflare. | Aman dan idempoten. **nitirekso** mendeteksi script sudah ada (`HTTP 200`) lalu memperbarui kodenya tanpa mengulang migrasi awal SQLite Durable Object (`v1`). |
+| Toggle **Remote MCP** tidak bisa diklik (nonaktif) | Belum ada URL Relay Cloudflare pribadi yang tersimpan. | Pasang relay lewat **Pasang Relay Otomatis** (atau isi lewat **Atur URL Relay Manual (Lanjutan)**). Jika suatu saat kamu menekan **Hapus URL**, toggle **Remote MCP** akan otomatis mati. |
+| Tampilan baru **Pasang Relay Otomatis** belum muncul setelah update | Aplikasi desktop masih menjalankan build/sesi lama sebelum pembaruan. | Tutup penuh lalu jalankan ulang build terbaru **nitirekso**, kemudian buka **Pengaturan -> MCP / AI Bridge**. |
+
+### Atur URL Manual (Lanjutan) & Catatan Developer
+
+Jika kamu sudah memiliki URL Worker `nitirekso-mcp-relay` (misalnya hasil deploy dari perangkat lain), buka menu lipat **Atur URL Relay Manual (Lanjutan)** di bawah form otomatis, tempel URL (`https://`, tanpa trailing slash), klik **Simpan URL**, lalu nyalakan toggle **Remote MCP**. Untuk memutus dan menghapus URL relay, klik tombol **Hapus URL**.
 
 > **Catatan khusus developer:** jika kamu ingin melakukan deployment atau modifikasi kode Worker secara manual lewat CLI (`wrangler`), panduannya tersedia di [mcp-relay/README.md](../../mcp-relay/README.md).
-
-### Hubungkan `nitirekso` ke Relay Cloudflare Milikmu
-
-1. Buka **nitirekso Desktop -> Pengaturan -> MCP / AI Bridge**.
-2. Pada blok Remote MCP, masukkan URL Worker hasil deploy ke kolom **URL Relay Cloudflare** (wajib `https://`, tanpa trailing slash), lalu klik **Simpan URL**.
-3. Nyalakan toggle **Aktifkan Remote MCP (Luar LAN / Cloudflare Pribadi)** dan tunggu status menjadi **Relay Tersambung**.
-4. Salin **Endpoint Remote (Cloudflare Worker Pribadi)** dan **Bearer Token**, lalu tempelkan ke konfigurasi harness cloud kamu.
-
-Untuk memutus dan menghapus URL relay, klik tombol **Hapus URL** (toggle Remote MCP akan otomatis dinonaktifkan).
