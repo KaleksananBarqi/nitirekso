@@ -1,0 +1,16 @@
+{
+  "name": "nitirekso-mcp-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-storage Managed Relay berbasis Cloudflare Workers + SQLite Durable Objects untuk nitirekso MCP Bridge",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}
