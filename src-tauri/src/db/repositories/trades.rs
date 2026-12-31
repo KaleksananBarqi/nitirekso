@@ -1,8 +1,8 @@
 use crate::models::{
-    ChecklistItem, JournalInput, PlannedRisk, PlannedRiskInput, Trade, TradeDetail, TradeFilter,
-    TradeInput, TradeJournal, TradeMeta, TradeTag,
+    ChecklistInputItem, ChecklistItem, JournalInput, PlannedRisk, PlannedRiskInput, Trade,
+    TradeDetail, TradeFilter, TradeInput, TradeJournal, TradeMeta, TradeTag,
 };
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Connection, OptionalExtension, Result};
 use std::collections::{HashMap, HashSet};
 
 pub const DEFAULT_CHECKLIST_TEMPLATE: &[&str] = &[
@@ -515,75 +515,254 @@ fn write_journal_tx(
 
     // Checklist
     if let Some(ref checklist) = j.checklist {
-        tx.execute(
-            "DELETE FROM journal_checklist WHERE trade_id = ?",
-            params![trade_id],
-        )?;
-        let mut insert_stmt = tx.prepare(
-            "INSERT INTO journal_checklist (trade_id, label, checked, sort_order) VALUES (?, ?, ?, ?)",
-        )?;
-        for (idx, item) in checklist.iter().enumerate() {
-            insert_stmt.execute(params![
-                trade_id,
-                item.label,
-                if item.checked { 1 } else { 0 },
-                idx as i64
-            ])?;
-        }
+        replace_checklist_tx(tx, trade_id, checklist)?;
     } else if journal.is_none() {
         // Jika pembuatan baru tanpa jurnal/checklist, isi dengan template aktif dari settings
         let template = resolve_checklist_template(tx);
-        tx.execute(
-            "DELETE FROM journal_checklist WHERE trade_id = ?",
-            params![trade_id],
-        )?;
-        let mut insert_stmt = tx.prepare(
-            "INSERT INTO journal_checklist (trade_id, label, checked, sort_order) VALUES (?, ?, ?, ?)",
-        )?;
-        for (idx, label) in template.iter().enumerate() {
-            insert_stmt.execute(params![trade_id, label, 0, idx as i64])?;
-        }
+        let default_items: Vec<ChecklistInputItem> = template
+            .into_iter()
+            .map(|label| ChecklistInputItem {
+                label,
+                checked: false,
+            })
+            .collect();
+        replace_checklist_tx(tx, trade_id, &default_items)?;
     }
 
     // Tags
     if let Some(ref tag_names) = j.tags {
-        tx.execute(
-            "DELETE FROM trade_journal_tags WHERE trade_id = ?",
-            params![trade_id],
-        )?;
-        let mut unique_tags = HashSet::new();
-        for raw in tag_names {
-            let n = normalize_tag_name(raw);
-            if !n.is_empty() {
-                unique_tags.insert(n);
-            }
-        }
-
-        for name in unique_tags {
-            // Dapatkan atau buat tag
-            let tag_id: i64 = match tx.query_row(
-                "SELECT id FROM journal_tags WHERE name = ? COLLATE NOCASE",
-                params![&name],
-                |r| r.get(0),
-            ) {
-                Ok(id) => id,
-                Err(_) => {
-                    tx.execute(
-                        "INSERT INTO journal_tags (name, created_at) VALUES (?, ?)",
-                        params![&name, now],
-                    )?;
-                    tx.last_insert_rowid()
-                }
-            };
-
-            tx.execute(
-                "INSERT OR IGNORE INTO trade_journal_tags (trade_id, tag_id) VALUES (?, ?)",
-                params![trade_id, tag_id],
-            )?;
-        }
+        replace_tags_tx(tx, trade_id, tag_names, now)?;
     }
 
     Ok(())
+}
+
+fn replace_checklist_tx(
+    tx: &rusqlite::Transaction,
+    trade_id: i64,
+    checklist: &[ChecklistInputItem],
+) -> Result<()> {
+    tx.execute(
+        "DELETE FROM journal_checklist WHERE trade_id = ?",
+        params![trade_id],
+    )?;
+    let mut insert_stmt = tx.prepare(
+        "INSERT INTO journal_checklist (trade_id, label, checked, sort_order) VALUES (?, ?, ?, ?)",
+    )?;
+    for (idx, item) in checklist.iter().enumerate() {
+        insert_stmt.execute(params![
+            trade_id,
+            item.label,
+            if item.checked { 1 } else { 0 },
+            idx as i64
+        ])?;
+    }
+    Ok(())
+}
+
+fn replace_tags_tx(
+    tx: &rusqlite::Transaction,
+    trade_id: i64,
+    tag_names: &[String],
+    now: i64,
+) -> Result<()> {
+    tx.execute(
+        "DELETE FROM trade_journal_tags WHERE trade_id = ?",
+        params![trade_id],
+    )?;
+    let mut unique_tags = HashSet::new();
+    for raw in tag_names {
+        let n = normalize_tag_name(raw);
+        if !n.is_empty() {
+            unique_tags.insert(n);
+        }
+    }
+
+    for name in unique_tags {
+        // Dapatkan atau buat tag
+        let tag_id: i64 = match tx.query_row(
+            "SELECT id FROM journal_tags WHERE name = ? COLLATE NOCASE",
+            params![&name],
+            |r| r.get(0),
+        ) {
+            Ok(id) => id,
+            Err(_) => {
+                tx.execute(
+                    "INSERT INTO journal_tags (name, created_at) VALUES (?, ?)",
+                    params![&name, now],
+                )?;
+                tx.last_insert_rowid()
+            }
+        };
+
+        tx.execute(
+            "INSERT OR IGNORE INTO trade_journal_tags (trade_id, tag_id) VALUES (?, ?)",
+            params![trade_id, tag_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// Patch parsial planned risk: `None` berarti pertahankan nilai lama,
+/// `Some(None)` menghapus menjadi `NULL`, `Some(Some(v))` memperbarui nilai.
+#[derive(Debug, Clone, Default)]
+pub struct PlannedRiskPatch {
+    pub planned_stop: Option<Option<f64>>,
+    pub planned_target: Option<Option<f64>>,
+    pub risk_amount: Option<Option<f64>>,
+    pub planned_rr: Option<Option<f64>>,
+}
+
+/// Patch parsial jurnal trade yang aman untuk MCP Bridge.
+/// Tidak pernah menerima `screenshot_path` maupun menyentuh kolom eksekusi tabel `trades`.
+#[derive(Debug, Clone, Default)]
+pub struct TradeJournalPatch {
+    pub setup_tag: Option<Option<String>>,
+    pub pre_trade_thesis: Option<Option<String>>,
+    pub post_trade_review: Option<Option<String>>,
+    pub emotion_tag: Option<Option<String>>,
+    pub execution_grade: Option<Option<String>>,
+    pub tags: Option<Vec<String>>,
+    pub checklist: Option<Vec<ChecklistInputItem>>,
+    pub planned_risk: Option<PlannedRiskPatch>,
+}
+
+/// Memperbarui hanya data jurnal (`trade_journal`, `journal_checklist`, `trade_journal_tags`)
+/// dan `planned_risk` untuk trade aktif, tanpa mengubah kolom eksekusi `trades` atau `screenshot_path`.
+pub fn update_trade_journal_only(
+    conn: &mut Connection,
+    trade_id: i64,
+    patch: &TradeJournalPatch,
+) -> Result<bool> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64;
+
+    let tx = conn.transaction()?;
+
+    let exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM trades WHERE id = ?1 AND deleted_at IS NULL)",
+            params![trade_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|v| v == 1)?;
+    if !exists {
+        return Ok(false);
+    }
+
+    let existing_journal = tx
+        .query_row(
+            "SELECT setup_tag, pre_trade_thesis, post_trade_review,
+                    emotion_tag, execution_grade, screenshot_path
+             FROM trade_journal WHERE trade_id = ?1",
+            params![trade_id],
+            |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            },
+        )
+        .optional()?;
+
+    let (cur_setup, cur_thesis, cur_review, cur_emotion, cur_grade, cur_screenshot) =
+        existing_journal.unwrap_or((None, None, None, None, None, None));
+
+    let next_setup = match &patch.setup_tag {
+        Some(v) => normalize_text(v.clone()),
+        None => cur_setup,
+    };
+    let next_thesis = match &patch.pre_trade_thesis {
+        Some(v) => normalize_text(v.clone()),
+        None => cur_thesis,
+    };
+    let next_review = match &patch.post_trade_review {
+        Some(v) => normalize_text(v.clone()),
+        None => cur_review,
+    };
+    let next_emotion = match &patch.emotion_tag {
+        Some(v) => normalize_text(v.clone()),
+        None => cur_emotion,
+    };
+    let next_grade = match &patch.execution_grade {
+        Some(v) => normalize_text(v.clone()),
+        None => cur_grade,
+    };
+
+    tx.execute(
+        "INSERT INTO trade_journal
+         (trade_id, setup_tag, pre_trade_thesis, post_trade_review, emotion_tag,
+          execution_grade, screenshot_path, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(trade_id) DO UPDATE SET
+           setup_tag         = excluded.setup_tag,
+           pre_trade_thesis  = excluded.pre_trade_thesis,
+           post_trade_review = excluded.post_trade_review,
+           emotion_tag       = excluded.emotion_tag,
+           execution_grade   = excluded.execution_grade,
+           screenshot_path   = trade_journal.screenshot_path,
+           updated_at        = excluded.updated_at",
+        params![
+            trade_id,
+            next_setup,
+            next_thesis,
+            next_review,
+            next_emotion,
+            next_grade,
+            cur_screenshot,
+            now
+        ],
+    )?;
+
+    if let Some(ref checklist) = patch.checklist {
+        replace_checklist_tx(&tx, trade_id, checklist)?;
+    }
+
+    if let Some(ref tag_names) = patch.tags {
+        replace_tags_tx(&tx, trade_id, tag_names, now)?;
+    }
+
+    if let Some(ref risk_patch) = patch.planned_risk {
+        let existing_risk = tx
+            .query_row(
+                "SELECT planned_stop, planned_target, risk_amount, planned_rr
+                 FROM planned_risk WHERE trade_id = ?1",
+                params![trade_id],
+                |r| {
+                    Ok((
+                        r.get::<_, Option<f64>>(0)?,
+                        r.get::<_, Option<f64>>(1)?,
+                        r.get::<_, Option<f64>>(2)?,
+                        r.get::<_, Option<f64>>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let (cur_stop, cur_target, cur_risk, cur_rr) =
+            existing_risk.unwrap_or((None, None, None, None));
+
+        let next_risk = PlannedRiskInput {
+            planned_stop: risk_patch.planned_stop.unwrap_or(cur_stop),
+            planned_target: risk_patch.planned_target.unwrap_or(cur_target),
+            risk_amount: risk_patch.risk_amount.unwrap_or(cur_risk),
+            planned_rr: risk_patch.planned_rr.unwrap_or(cur_rr),
+        };
+        write_planned_risk_tx(&tx, trade_id, Some(&next_risk))?;
+    }
+
+    tx.execute(
+        "UPDATE trades SET updated_at = ?1 WHERE id = ?2",
+        params![now, trade_id],
+    )?;
+
+    tx.commit()?;
+    Ok(true)
 }
 
 fn write_planned_risk_tx(
@@ -921,6 +1100,108 @@ mod tests {
             count_screenshot_references(&conn, "shared-chart.png", src_id).unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn test_update_trade_journal_only_preserves_execution_and_screenshot() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+
+        let mut input = sample_trade_input("BTCUSDT", 62000.0);
+        input.external_id = Some("ext-preserve-1".to_string());
+        input.fee_open = 1.25;
+        input.fee_close = 1.75;
+        input.funding_fee = -0.35;
+        input.realized_pnl = 150.0;
+        input.size = 0.25;
+
+        let initial_journal = JournalInput {
+            setup_tag: Some("Breakout".to_string()),
+            pre_trade_thesis: Some("Tesis awal".to_string()),
+            post_trade_review: Some("Review awal".to_string()),
+            emotion_tag: Some("Tenang".to_string()),
+            execution_grade: Some("B".to_string()),
+            screenshot_path: Some("screenshots/btc-original.png".to_string()),
+            tags: Some(vec!["Awal".to_string()]),
+            checklist: Some(vec![ChecklistInputItem {
+                label: "Stop loss terpasang".to_string(),
+                checked: true,
+            }]),
+        };
+        let initial_risk = PlannedRiskInput {
+            planned_stop: Some(61000.0),
+            planned_target: Some(64000.0),
+            risk_amount: Some(50.0),
+            planned_rr: Some(2.0),
+        };
+
+        let trade_id = create_trade(
+            &mut conn,
+            &input,
+            Some(&initial_journal),
+            Some(&initial_risk),
+        )
+        .unwrap();
+
+        // Set kolom maker fee dan pnl_source langsung untuk mensimulasikan hasil Exchange Sync
+        conn.execute(
+            "UPDATE trades SET fee_open_maker = 0.11, fee_close_maker = 0.22, pnl_source = 'exchange_reported' WHERE id = ?1",
+            params![trade_id],
+        )
+        .unwrap();
+
+        let before = get_trade(&conn, trade_id).unwrap().unwrap();
+
+        let patch = TradeJournalPatch {
+            post_trade_review: Some(Some("Review diperbarui MCP".to_string())),
+            execution_grade: Some(Some("A".to_string())),
+            planned_risk: Some(PlannedRiskPatch {
+                planned_target: Some(Some(65000.0)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let updated = update_trade_journal_only(&mut conn, trade_id, &patch).unwrap();
+        assert!(updated);
+
+        let after = get_trade(&conn, trade_id).unwrap().unwrap();
+        assert_eq!(after.trade.entry_price, before.trade.entry_price);
+        assert_eq!(after.trade.exit_price, before.trade.exit_price);
+        assert_eq!(after.trade.size, before.trade.size);
+        assert_eq!(after.trade.realized_pnl, before.trade.realized_pnl);
+        assert_eq!(after.trade.fee_open, before.trade.fee_open);
+        assert_eq!(after.trade.fee_close, before.trade.fee_close);
+        assert_eq!(after.trade.fee_open_maker, Some(0.11));
+        assert_eq!(after.trade.fee_close_maker, Some(0.22));
+        assert_eq!(after.trade.funding_fee, before.trade.funding_fee);
+        assert_eq!(after.trade.external_id, before.trade.external_id);
+        assert_eq!(after.trade.pnl_source, "exchange_reported");
+        assert_eq!(after.trade.created_at, before.trade.created_at);
+
+        let aj = after.journal.unwrap();
+        assert_eq!(aj.setup_tag.as_deref(), Some("Breakout"));
+        assert_eq!(aj.pre_trade_thesis.as_deref(), Some("Tesis awal"));
+        assert_eq!(
+            aj.post_trade_review.as_deref(),
+            Some("Review diperbarui MCP")
+        );
+        assert_eq!(aj.emotion_tag.as_deref(), Some("Tenang"));
+        assert_eq!(aj.execution_grade.as_deref(), Some("A"));
+        assert_eq!(
+            aj.screenshot_path.as_deref(),
+            Some("screenshots/btc-original.png")
+        );
+        assert_eq!(after.tags.len(), 1);
+        assert_eq!(after.tags[0].name, "Awal");
+        assert_eq!(after.checklist.len(), 1);
+        assert_eq!(after.checklist[0].label, "Stop loss terpasang");
+
+        let ar = after.planned_risk.unwrap();
+        assert_eq!(ar.planned_stop, Some(61000.0));
+        assert_eq!(ar.planned_target, Some(65000.0));
+        assert_eq!(ar.risk_amount, Some(50.0));
+        assert_eq!(ar.planned_rr, Some(2.0));
     }
 
     #[test]
