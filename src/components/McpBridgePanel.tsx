@@ -253,6 +253,7 @@ export function McpBridgePanel(): React.JSX.Element {
     const [portError, setPortError] = useState<string | null>(null)
     const [portSaved, setPortSaved] = useState(false)
 
+    const [manualRelayOpen, setManualRelayOpen] = useState(false)
     const [customRelayDraft, setCustomRelayDraft] = useState('')
     const [customRelayError, setCustomRelayError] = useState<string | null>(null)
     const [customRelaySaved, setCustomRelaySaved] = useState(false)
@@ -590,7 +591,7 @@ export function McpBridgePanel(): React.JSX.Element {
                         </div>
                     </div>
 
-                    {/* Remote MCP Toggle + User-Owned Cloudflare Relay URL */}
+                    {/* Remote MCP Toggle + One-Click Cloudflare Deploy + Collapsible Manual URL */}
                     <div className="flex flex-col gap-3 rounded-lg bg-background p-3.5 ring-1 ring-border/40">
                         <ToggleSwitch
                             id="mcp-remote-toggle"
@@ -605,69 +606,183 @@ export function McpBridgePanel(): React.JSX.Element {
                             description={t('settings.mcp.remote.toggleDesc')}
                         />
 
-                        {activeStatus && !activeStatus.effectiveRelayUrl && (
+                        {activeStatus?.effectiveRelayUrl ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-2">
+                                <p className="min-w-0 flex-1 break-all font-mono text-[11px] text-foreground">
+                                    {t('settings.mcp.customRelay.defaultLabel', {
+                                        url: activeStatus.effectiveRelayUrl
+                                    })}
+                                </p>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy || !activeStatus.customRelayUrl}
+                                    onClick={() => void handleResetCustomRelay()}
+                                    className="min-h-11 shrink-0 sm:min-h-8"
+                                >
+                                    {t('settings.mcp.customRelay.reset')}
+                                </Button>
+                            </div>
+                        ) : (
                             <p className="rounded-lg bg-muted/55 px-3 py-2 text-[11px] text-muted-foreground">
                                 {t('settings.mcp.customRelay.requiredHint')}
                             </p>
                         )}
 
-                        <div
-                            id="mcp-custom-relay-panel"
-                            className="flex flex-col gap-3 border-t border-border/40 pt-3"
-                        >
-                            <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                {t('settings.mcp.customRelay.desc')}
-                            </p>
-                            {activeStatus?.effectiveRelayUrl && (
-                                <p className="font-mono text-[11px] text-foreground break-all">
-                                    {t('settings.mcp.customRelay.defaultLabel', {
-                                        url: activeStatus.effectiveRelayUrl
-                                    })}
+                        {/* Pasang Relay Otomatis ke Cloudflare (Tanpa Terminal) */}
+                        <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5 ring-1 ring-border/40">
+                            <div className="flex flex-col gap-1">
+                                <p className="text-xs font-semibold text-foreground">
+                                    {t('settings.mcp.selfHost.title')}
                                 </p>
-                            )}
-                            <Field
-                                label={t('settings.mcp.customRelay.label')}
-                                htmlFor="mcp-custom-relay-url"
-                                error={customRelayError ?? undefined}
-                            >
-                                <TextInput
-                                    id="mcp-custom-relay-url"
-                                    type="url"
-                                    value={customRelayDraft}
-                                    disabled={busy || !activeStatus}
-                                    placeholder={t('settings.mcp.customRelay.placeholder')}
-                                    onChange={(e) => {
-                                        setCustomRelayDraft(e.target.value)
-                                        setCustomRelayError(null)
-                                    }}
-                                    className="min-h-11 font-mono text-xs sm:min-h-9"
-                                />
-                            </Field>
+                                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                    {t('settings.mcp.selfHost.desc')}
+                                </p>
+                            </div>
+
+                            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[11px] text-muted-foreground">
+                                <li>{t('settings.mcp.selfHost.step1')}</li>
+                                <li>{t('settings.mcp.selfHost.step2')}</li>
+                                <li>{t('settings.mcp.selfHost.step3')}</li>
+                            </ol>
+
                             <div className="flex flex-wrap items-center gap-2">
                                 <Button
                                     type="button"
-                                    variant="secondary"
-                                    disabled={busy || !activeStatus}
-                                    onClick={() => void handleSaveCustomRelay()}
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => openExternal(CLOUDFLARE_SIGNUP_URL)}
                                     className="min-h-11 sm:min-h-9"
                                 >
-                                    {t('settings.mcp.customRelay.save')}
+                                    {t('settings.mcp.selfHost.openSignup')}
                                 </Button>
                                 <Button
                                     type="button"
+                                    size="sm"
                                     variant="outline"
-                                    disabled={busy || !activeStatus || !activeStatus.customRelayUrl}
-                                    onClick={() => void handleResetCustomRelay()}
+                                    onClick={() => openExternal(CLOUDFLARE_API_TOKEN_URL)}
                                     className="min-h-11 sm:min-h-9"
                                 >
-                                    {t('settings.mcp.customRelay.reset')}
+                                    {t('settings.mcp.selfHost.openApiToken')}
                                 </Button>
-                                {customRelaySaved && (
-                                    <Badge tone="profit">
-                                        {t('settings.mcp.customRelay.saved')}
-                                    </Badge>
-                                )}
                             </div>
+
+                            <div className="flex flex-col gap-2 border-t border-border/40 pt-3 sm:flex-row sm:items-end">
+                                <Field
+                                    label={t('settings.mcp.selfHost.tokenLabel')}
+                                    htmlFor="mcp-cf-api-token"
+                                    hint={t('settings.mcp.selfHost.tokenHint')}
+                                    error={cfDeployError ?? undefined}
+                                    className="flex-1"
+                                >
+                                    <TextInput
+                                        id="mcp-cf-api-token"
+                                        type="password"
+                                        autoComplete="off"
+                                        value={cfApiToken}
+                                        disabled={cfDeploying || !activeStatus}
+                                        placeholder={t('settings.mcp.selfHost.tokenPlaceholder')}
+                                        onChange={(e) => {
+                                            setCfApiToken(e.target.value)
+                                            setCfDeployError(null)
+                                        }}
+                                        className="min-h-11 font-mono text-xs sm:min-h-9"
+                                    />
+                                </Field>
+                                <Button
+                                    type="button"
+                                    disabled={cfDeploying || !activeStatus || !cfApiToken.trim()}
+                                    onClick={() => void handleDeployCloudflareRelay()}
+                                    className="min-h-11 shrink-0 sm:min-h-9"
+                                >
+                                    {cfDeploying
+                                        ? t('settings.mcp.selfHost.deploying')
+                                        : t('settings.mcp.selfHost.deployButton')}
+                                </Button>
+                            </div>
+
+                            {cfDeploySuccess && (
+                                <div className="rounded-lg bg-profit/10 px-3 py-2 text-[11px] text-profit">
+                                    {t('settings.mcp.selfHost.deploySuccess', {
+                                        url: cfDeploySuccess
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Collapsible URL Relay Manual (Lanjutan) */}
+                        <div className="border-t border-border/40 pt-2.5">
+                            <button
+                                type="button"
+                                aria-expanded={manualRelayOpen}
+                                aria-controls="mcp-custom-relay-panel"
+                                onClick={() => setManualRelayOpen((prev) => !prev)}
+                                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 text-left text-xs font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-9"
+                            >
+                                <span>{t('settings.mcp.customRelay.manualToggle')}</span>
+                                <span aria-hidden="true" className="text-muted-foreground">
+                                    {manualRelayOpen ? '-' : '+'}
+                                </span>
+                            </button>
+
+                            {manualRelayOpen && (
+                                <div
+                                    id="mcp-custom-relay-panel"
+                                    className="mt-3 flex flex-col gap-3 rounded-lg bg-muted/35 p-3"
+                                >
+                                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                        {t('settings.mcp.customRelay.desc')}
+                                    </p>
+                                    <Field
+                                        label={t('settings.mcp.customRelay.label')}
+                                        htmlFor="mcp-custom-relay-url"
+                                        error={customRelayError ?? undefined}
+                                    >
+                                        <TextInput
+                                            id="mcp-custom-relay-url"
+                                            type="url"
+                                            value={customRelayDraft}
+                                            disabled={busy || !activeStatus}
+                                            placeholder={t('settings.mcp.customRelay.placeholder')}
+                                            onChange={(e) => {
+                                                setCustomRelayDraft(e.target.value)
+                                                setCustomRelayError(null)
+                                            }}
+                                            className="min-h-11 font-mono text-xs sm:min-h-9"
+                                        />
+                                    </Field>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            disabled={busy || !activeStatus}
+                                            onClick={() => void handleSaveCustomRelay()}
+                                            className="min-h-11 sm:min-h-9"
+                                        >
+                                            {t('settings.mcp.customRelay.save')}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            disabled={
+                                                busy ||
+                                                !activeStatus ||
+                                                !activeStatus.customRelayUrl
+                                            }
+                                            onClick={() => void handleResetCustomRelay()}
+                                            className="min-h-11 sm:min-h-9"
+                                        >
+                                            {t('settings.mcp.customRelay.reset')}
+                                        </Button>
+                                        {customRelaySaved && (
+                                            <Badge tone="profit">
+                                                {t('settings.mcp.customRelay.saved')}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -994,92 +1109,6 @@ export function McpBridgePanel(): React.JSX.Element {
                                     <p className="rounded-lg bg-muted/55 px-3 py-2 text-[11px] text-muted-foreground">
                                         {t('settings.mcp.guide.remote.offlineNote')}
                                     </p>
-
-                                    <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5 ring-1 ring-border/40">
-                                        <div className="flex flex-col gap-1">
-                                            <p className="text-xs font-semibold text-foreground">
-                                                {t('settings.mcp.selfHost.title')}
-                                            </p>
-                                            <p className="text-[11px] leading-relaxed text-muted-foreground">
-                                                {t('settings.mcp.selfHost.desc')}
-                                            </p>
-                                        </div>
-
-                                        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[11px] text-muted-foreground">
-                                            <li>{t('settings.mcp.selfHost.step1')}</li>
-                                            <li>{t('settings.mcp.selfHost.step2')}</li>
-                                            <li>{t('settings.mcp.selfHost.step3')}</li>
-                                        </ol>
-
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => openExternal(CLOUDFLARE_SIGNUP_URL)}
-                                                className="min-h-11 sm:min-h-9"
-                                            >
-                                                {t('settings.mcp.selfHost.openSignup')}
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => openExternal(CLOUDFLARE_API_TOKEN_URL)}
-                                                className="min-h-11 sm:min-h-9"
-                                            >
-                                                {t('settings.mcp.selfHost.openApiToken')}
-                                            </Button>
-                                        </div>
-
-                                        <div className="flex flex-col gap-2 border-t border-border/40 pt-3 sm:flex-row sm:items-end">
-                                            <Field
-                                                label={t('settings.mcp.selfHost.tokenLabel')}
-                                                htmlFor="mcp-cf-api-token"
-                                                hint={t('settings.mcp.selfHost.tokenHint')}
-                                                error={cfDeployError ?? undefined}
-                                                className="flex-1"
-                                            >
-                                                <TextInput
-                                                    id="mcp-cf-api-token"
-                                                    type="password"
-                                                    autoComplete="off"
-                                                    value={cfApiToken}
-                                                    disabled={cfDeploying || !activeStatus}
-                                                    placeholder={t(
-                                                        'settings.mcp.selfHost.tokenPlaceholder'
-                                                    )}
-                                                    onChange={(e) => {
-                                                        setCfApiToken(e.target.value)
-                                                        setCfDeployError(null)
-                                                    }}
-                                                    className="min-h-11 font-mono text-xs sm:min-h-9"
-                                                />
-                                            </Field>
-                                            <Button
-                                                type="button"
-                                                disabled={
-                                                    cfDeploying ||
-                                                    !activeStatus ||
-                                                    !cfApiToken.trim()
-                                                }
-                                                onClick={() => void handleDeployCloudflareRelay()}
-                                                className="min-h-11 shrink-0 sm:min-h-9"
-                                            >
-                                                {cfDeploying
-                                                    ? t('settings.mcp.selfHost.deploying')
-                                                    : t('settings.mcp.selfHost.deployButton')}
-                                            </Button>
-                                        </div>
-
-                                        {cfDeploySuccess && (
-                                            <div className="rounded-lg bg-profit/10 px-3 py-2 text-[11px] text-profit">
-                                                {t('settings.mcp.selfHost.deploySuccess', {
-                                                    url: cfDeploySuccess
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
                                 </>
                             )}
 
