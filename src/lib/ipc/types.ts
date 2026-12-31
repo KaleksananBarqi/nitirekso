@@ -39,6 +39,9 @@ import type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    McpAuditEntry,
+    McpRelayState,
+    McpStatus,
     ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
@@ -56,6 +59,7 @@ import type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateMcpConfigPayload,
     UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
 
@@ -93,6 +97,9 @@ export type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    McpAuditEntry,
+    McpRelayState,
+    McpStatus,
     ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
@@ -110,6 +117,7 @@ export type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateMcpConfigPayload,
     UpdateReviewDocumentPayload,
 }
 
@@ -401,6 +409,26 @@ export interface ReviewsClient {
 }
 
 /**
+ * Domain MCP Bridge: Server MCP lokal dan relay remote untuk agen AI (Desktop-only).
+ */
+export interface McpClient {
+    /** Membaca status runtime MCP Bridge beserta endpoint dan token lokal. */
+    getStatus(): Promise<AppResult<McpStatus>>
+    /** Memperbarui konfigurasi MCP lokal/remote/privasi/write. */
+    updateConfig(payload: UpdateMcpConfigPayload): Promise<AppResult<McpStatus>>
+    /** Memutar Bearer token autentikasi MCP dengan token acak baru. */
+    rotateToken(): Promise<AppResult<McpStatus>>
+    /** Membaca ring buffer 50 catatan audit panggilan tool terakhir. */
+    getAuditLogs(): Promise<AppResult<McpAuditEntry[]>>
+    /** Mengosongkan catatan audit in-memory. */
+    clearAuditLogs(): Promise<AppResult<void>>
+    /** Mendengarkan event perubahan data jurnal/review dari tool tulis MCP. */
+    onDataChanged(callback: () => void): () => void
+    /** Mendengarkan event perubahan status runtime MCP. */
+    onStatusChanged(callback: (status: McpStatus) => void): () => void
+}
+
+/**
  * Antarmuka Utama Typed IPC Client Adapter Nitirekso.
  */
 export interface IpcClient {
@@ -412,5 +440,6 @@ export interface IpcClient {
     readonly backup: BackupClient
     readonly deviceSync: DeviceSyncClient
     readonly ai: AiClient
+    readonly mcp: McpClient
     readonly system: SystemClient
 }
