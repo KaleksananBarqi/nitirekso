@@ -228,35 +228,16 @@ Jika belum punya akun Cloudflare, siapkan dulu (gratis, tanpa kartu kredit):
 6. Pilih paket **Free** (USD 0/bulan, tanpa kartu kredit).
 7. Saat diminta membuat subdomain **`workers.dev`**, ketik nama subdomain pilihanmu (misalnya `nitirekso` atau username kamu) lalu simpan. URL Worker nanti akan berbentuk `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`.
 
-### Langkah 2: Login & Deploy `mcp-relay/`
+### Langkah 2: Pasang Otomatis dari Dalam Aplikasi (Tanpa Terminal)
 
-1. Masuk ke folder `mcp-relay/` di repositori ini dan pasang dependensi:
-   ```bash
-   cd mcp-relay
-   npm install
-   ```
-2. *(Opsional namun disarankan)* Jalankan pemeriksaan tipe dan pengujian sebelum deploy:
-   ```bash
-   npm run typecheck && npm test
-   ```
-3. Login ke akun Cloudflare melalui Wrangler (browser akan terbuka, klik tombol **Allow**):
-   ```bash
-   npx wrangler login
-   ```
-4. *(Opsional)* Jika ingin memakai nama Worker sendiri, ubah field `name` di [mcp-relay/wrangler.toml](../../mcp-relay/wrangler.toml). Biarkan blok `[[migrations]]` dengan `new_sqlite_classes = ["McpRelaySession"]` apa adanya agar tetap kompatibel dengan Free Plan.
-5. Deploy ke Cloudflare:
-   ```bash
-   npx wrangler deploy
-   ```
-   Setelah selesai, Wrangler akan menampilkan URL Worker kamu, misalnya:
-   ```text
-   https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev
-   ```
-6. Verifikasi health check:
-   ```bash
-   curl https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev/health
-   ```
-   Respons normal: `{"ok":true,"service":"nitirekso-mcp-relay"}`.
+1. Di tab **Cloud / Remote** pada **Pengaturan -> MCP / AI Bridge**, klik tombol **Buat API Token Cloudflare** (membuka [https://dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens)).
+2. Pilih template **Edit Cloudflare Workers**, klik **Continue to summary**, lalu klik **Create Token**.
+3. Salin token yang tampil.
+4. Tempel token tersebut ke kolom **Cloudflare API Token** di **nitirekso**, lalu klik **Pasang Relay Otomatis**.
+   - **nitirekso** otomatis mendeteksi Account ID dan subdomain `workers.dev`, memasang Worker zero-storage `nitirekso-mcp-relay`, mengaktifkan URL `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`, menyimpan URL tersebut, dan menyalakan Remote MCP.
+   - Token Cloudflare hanya dipakai satu kali di memori selama proses pemasangan dan **tidak pernah disimpan** ke disk, database, log, maupun **Sync Vault**.
+
+> **Catatan khusus developer:** jika kamu ingin melakukan deployment atau modifikasi kode Worker secara manual lewat CLI (`wrangler`), panduannya tersedia di [mcp-relay/README.md](../../mcp-relay/README.md).
 
 ### Hubungkan `nitirekso` ke Relay Cloudflare Milikmu
 

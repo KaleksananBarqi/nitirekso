@@ -20,6 +20,7 @@ import type {
     BackupStatusPayload,
     BtcKlinePoint,
     ChecklistItem,
+    CloudflareDeployResult,
     CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
@@ -1287,6 +1288,40 @@ export class InMemoryMockAdapter implements IpcClient {
         clearAuditLogs: async (): Promise<AppResult<void>> => {
             this.mcpAuditLogsState = []
             return ok(undefined)
+        },
+
+        deployCloudflareRelay: async (
+            apiToken: string
+        ): Promise<AppResult<CloudflareDeployResult>> => {
+            const trimmed = apiToken.trim()
+            if (!trimmed) {
+                return err(
+                    createAppError(
+                        'MCP_CF_DEPLOY_FAILED',
+                        'API Token Cloudflare tidak boleh kosong.'
+                    )
+                )
+            }
+            const subdomain = 'mock-trader'
+            const relayUrl = `https://nitirekso-mcp-relay.${subdomain}.workers.dev`
+            const nextStatus: McpStatus = {
+                ...this.mcpStatusState,
+                customRelayUrl: relayUrl,
+                effectiveRelayUrl: relayUrl,
+                remoteEndpoint: `${relayUrl}/r/${this.mcpStatusState.relayId}/mcp`,
+                remoteEnabled: true,
+                relayState: 'connected',
+                lastError: null,
+            }
+            this.mcpStatusState = nextStatus
+            this.emitMcpStatusChanged()
+            return ok({
+                relayUrl,
+                accountId: 'mock-account-id',
+                subdomain,
+                updatedExisting: false,
+                status: { ...nextStatus },
+            })
         },
 
         onDataChanged: (callback: () => void): (() => void) => {

@@ -163,6 +163,8 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
         rotateMcpToken: async () => toMutation(await client.mcp.rotateToken()),
         getMcpAuditLogs: async () => unwrapAppResult(await client.mcp.getAuditLogs()),
         clearMcpAuditLogs: async () => toMutation(await client.mcp.clearAuditLogs()),
+        deployMcpCloudflareRelay: async (apiToken) =>
+            toMutation(await client.mcp.deployCloudflareRelay(apiToken)),
         onMcpDataChanged: (callback) => client.mcp.onDataChanged(callback),
         onMcpStatusChanged: (callback) => client.mcp.onStatusChanged(callback),
 

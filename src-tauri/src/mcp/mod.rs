@@ -1,4 +1,5 @@
 pub mod audit;
+pub mod cloudflare_deploy;
 pub mod config;
 pub mod core;
 pub mod http_server;
@@ -448,6 +449,33 @@ impl McpRuntimeState {
 
         self.emit_status_changed();
         Ok(self.get_status())
+    }
+
+    /// Men-deploy Worker `nitirekso-mcp-relay` ke akun Cloudflare pengguna via REST API v4,
+    /// menyimpan URL hasil deploy, dan langsung menyalakan Remote MCP.
+    pub async fn deploy_cloudflare_relay(
+        &self,
+        api_token: String,
+    ) -> Result<cloudflare_deploy::CloudflareDeployResult, String> {
+        let deployed =
+            cloudflare_deploy::deploy_relay_to_cloudflare(&api_token, None, true).await?;
+        drop(api_token);
+
+        let status = self
+            .apply_config_update(UpdateMcpConfigPayload {
+                custom_relay_url: Some(Some(deployed.relay_url.clone())),
+                remote_enabled: Some(true),
+                ..Default::default()
+            })
+            .await?;
+
+        Ok(cloudflare_deploy::CloudflareDeployResult {
+            relay_url: deployed.relay_url,
+            account_id: deployed.account_id,
+            subdomain: deployed.subdomain,
+            updated_existing: deployed.updated_existing,
+            status,
+        })
     }
 
     pub fn get_audit_logs(&self) -> Vec<McpAuditEntry> {

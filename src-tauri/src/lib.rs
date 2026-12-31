@@ -181,7 +181,8 @@ pub fn run() {
             update_mcp_config,
             rotate_mcp_token,
             get_mcp_audit_logs,
-            clear_mcp_audit_logs
+            clear_mcp_audit_logs,
+            deploy_mcp_cloudflare_relay
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

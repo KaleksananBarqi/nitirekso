@@ -22,6 +22,7 @@ import type {
     BackupRunResult,
     BackupStatusPayload,
     BtcKlinePoint,
+    CloudflareDeployResult,
     CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
@@ -80,6 +81,7 @@ export type {
     BackupRunResult,
     BackupStatusPayload,
     BtcKlinePoint,
+    CloudflareDeployResult,
     CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
@@ -422,6 +424,8 @@ export interface McpClient {
     getAuditLogs(): Promise<AppResult<McpAuditEntry[]>>
     /** Mengosongkan catatan audit in-memory. */
     clearAuditLogs(): Promise<AppResult<void>>
+    /** Men-deploy Worker nitirekso-mcp-relay langsung ke akun Cloudflare pengguna via API Token. */
+    deployCloudflareRelay(apiToken: string): Promise<AppResult<CloudflareDeployResult>>
     /** Mendengarkan event perubahan data jurnal/review dari tool tulis MCP. */
     onDataChanged(callback: () => void): () => void
     /** Mendengarkan event perubahan status runtime MCP. */

@@ -503,6 +503,19 @@ describe('InMemoryMockAdapter', () => {
             const afterClear = await mock.mcp.getAuditLogs()
             expect(afterClear.ok).toBe(true)
             if (afterClear.ok) expect(afterClear.data).toEqual([])
+
+            // 10. Deploy Cloudflare relay otomatis (mock)
+            const badDeploy = await mock.mcp.deployCloudflareRelay('   ')
+            expect(badDeploy.ok).toBe(false)
+            const okDeploy = await mock.mcp.deployCloudflareRelay('cf-test-token')
+            expect(okDeploy.ok).toBe(true)
+            if (okDeploy.ok) {
+                expect(okDeploy.data.relayUrl).toBe(
+                    'https://nitirekso-mcp-relay.mock-trader.workers.dev'
+                )
+                expect(okDeploy.data.status.remoteEnabled).toBe(true)
+                expect(okDeploy.data.status.relayState).toBe('connected')
+            }
         })
     })
 })
@@ -712,6 +725,22 @@ describe('NativeTauriAdapter & Error Normalization', () => {
         const cRes = await adapter.mcp.clearAuditLogs()
         expect(invokeMock).toHaveBeenLastCalledWith('clear_mcp_audit_logs', undefined)
         expect(cRes.ok).toBe(true)
+
+        invokeMock.mockResolvedValueOnce({
+            ok: true,
+            data: {
+                relayUrl: 'https://nitirekso-mcp-relay.user.workers.dev',
+                accountId: 'acc-1',
+                subdomain: 'user',
+                updatedExisting: false,
+                status: sampleStatus,
+            },
+        })
+        const dRes = await adapter.mcp.deployCloudflareRelay('cf-tok-123')
+        expect(invokeMock).toHaveBeenLastCalledWith('deploy_mcp_cloudflare_relay', {
+            apiToken: 'cf-tok-123',
+        })
+        expect(dRes.ok).toBe(true)
     })
 })
 

@@ -20,6 +20,7 @@ import type {
     BackupRunResult,
     BackupStatusPayload,
     BtcKlinePoint,
+    CloudflareDeployResult,
     CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
@@ -748,6 +749,16 @@ export class NativeTauriAdapter implements IpcClient {
                 'clear_mcp_audit_logs',
                 undefined,
                 'MCP_AUDIT_CLEAR_FAILED'
+            )
+        },
+
+        deployCloudflareRelay: async (
+            apiToken: string
+        ): Promise<AppResult<CloudflareDeployResult>> => {
+            return await invokeMutation<CloudflareDeployResult>(
+                'deploy_mcp_cloudflare_relay',
+                { apiToken },
+                'MCP_CF_DEPLOY_FAILED'
             )
         },
 

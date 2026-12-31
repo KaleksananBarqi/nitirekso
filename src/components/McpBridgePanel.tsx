@@ -9,10 +9,7 @@ export type McpGuideTabId = 'local' | 'remote' | 'capabilities'
 export const MCP_GUIDE_TABS: ReadonlyArray<McpGuideTabId> = ['local', 'remote', 'capabilities']
 
 const CLOUDFLARE_SIGNUP_URL = 'https://dash.cloudflare.com/sign-up'
-const CLOUDFLARE_DEPLOY_SNIPPET = `cd mcp-relay
-npm install
-npx wrangler login
-npx wrangler deploy`
+const CLOUDFLARE_API_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens'
 
 /** Daftar nama tool baca yang sesuai persis dengan src-tauri/src/mcp/tools.rs. */
 export const MCP_READ_TOOLS = [
@@ -260,6 +257,11 @@ export function McpBridgePanel(): React.JSX.Element {
     const [customRelayError, setCustomRelayError] = useState<string | null>(null)
     const [customRelaySaved, setCustomRelaySaved] = useState(false)
 
+    const [cfApiToken, setCfApiToken] = useState('')
+    const [cfDeploying, setCfDeploying] = useState(false)
+    const [cfDeployError, setCfDeployError] = useState<string | null>(null)
+    const [cfDeploySuccess, setCfDeploySuccess] = useState<string | null>(null)
+
     const [guideTab, setGuideTab] = useState<McpGuideTabId>('local')
     const copyTimerRef = useRef<number | null>(null)
 
@@ -391,6 +393,44 @@ export function McpBridgePanel(): React.JSX.Element {
             setCustomRelayDraft('')
             setCustomRelaySaved(true)
             window.setTimeout(() => setCustomRelaySaved(false), 2500)
+        }
+    }
+
+    function openExternal(url: string): void {
+        if (window.api?.openExternalUrl) {
+            void window.api.openExternalUrl(url)
+        } else {
+            window.open(url, '_blank', 'noopener,noreferrer')
+        }
+    }
+
+    async function handleDeployCloudflareRelay(): Promise<void> {
+        const trimmed = cfApiToken.trim()
+        if (!trimmed) {
+            setCfDeployError(t('settings.mcp.selfHost.tokenRequired'))
+            return
+        }
+        if (!window.api?.deployMcpCloudflareRelay) {
+            setCfDeployError(t('settings.mcp.selfHost.unavailable'))
+            return
+        }
+        setCfDeploying(true)
+        setCfDeployError(null)
+        setCfDeploySuccess(null)
+        try {
+            const res = await window.api.deployMcpCloudflareRelay(trimmed)
+            if (!res.ok || !res.data) {
+                setCfDeployError(res.error ?? t('settings.mcp.selfHost.deployFailed'))
+                return
+            }
+            setCfApiToken('')
+            setStatus(res.data.status)
+            setCustomRelayDraft(res.data.relayUrl)
+            setCfDeploySuccess(res.data.relayUrl)
+        } catch (err) {
+            setCfDeployError(err instanceof Error ? err.message : String(err))
+        } finally {
+            setCfDeploying(false)
         }
     }
 
@@ -955,58 +995,90 @@ export function McpBridgePanel(): React.JSX.Element {
                                         {t('settings.mcp.guide.remote.offlineNote')}
                                     </p>
 
-                                    <div className="flex flex-col gap-2.5 rounded-lg bg-muted/40 p-3 ring-1 ring-border/40">
-                                        <div className="flex flex-wrap items-start justify-between gap-2">
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-xs font-semibold text-foreground">
-                                                    {t('settings.mcp.selfHost.title')}
-                                                </p>
-                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                                    {t('settings.mcp.selfHost.desc')}
-                                                </p>
-                                            </div>
-                                            <Button
-                                                size="sm"
-                                                variant="secondary"
-                                                onClick={() => {
-                                                    if (window.api?.openExternalUrl) {
-                                                        void window.api.openExternalUrl(
-                                                            CLOUDFLARE_SIGNUP_URL
-                                                        )
-                                                    } else {
-                                                        window.open(
-                                                            CLOUDFLARE_SIGNUP_URL,
-                                                            '_blank',
-                                                            'noopener,noreferrer'
-                                                        )
-                                                    }
-                                                }}
-                                                className="min-h-11 shrink-0 sm:min-h-9"
-                                            >
-                                                {t('settings.mcp.selfHost.openSignup')}
-                                            </Button>
+                                    <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5 ring-1 ring-border/40">
+                                        <div className="flex flex-col gap-1">
+                                            <p className="text-xs font-semibold text-foreground">
+                                                {t('settings.mcp.selfHost.title')}
+                                            </p>
+                                            <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                                {t('settings.mcp.selfHost.desc')}
+                                            </p>
                                         </div>
 
-                                        <ol className="flex list-decimal flex-col gap-1 pl-5 text-[11px] text-muted-foreground">
+                                        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[11px] text-muted-foreground">
                                             <li>{t('settings.mcp.selfHost.step1')}</li>
                                             <li>{t('settings.mcp.selfHost.step2')}</li>
                                             <li>{t('settings.mcp.selfHost.step3')}</li>
-                                            <li>{t('settings.mcp.selfHost.step4')}</li>
                                         </ol>
 
-                                        <SnippetBlock
-                                            title={t('settings.mcp.selfHost.snippetTitle')}
-                                            code={CLOUDFLARE_DEPLOY_SNIPPET}
-                                            copied={copiedKey === 'cloudflareDeploySnippet'}
-                                            copyLabel={t('settings.mcp.action.copy')}
-                                            copiedLabel={t('settings.mcp.action.copied')}
-                                            onCopy={() =>
-                                                void handleCopy(
-                                                    'cloudflareDeploySnippet',
-                                                    CLOUDFLARE_DEPLOY_SNIPPET
-                                                )
-                                            }
-                                        />
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => openExternal(CLOUDFLARE_SIGNUP_URL)}
+                                                className="min-h-11 sm:min-h-9"
+                                            >
+                                                {t('settings.mcp.selfHost.openSignup')}
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => openExternal(CLOUDFLARE_API_TOKEN_URL)}
+                                                className="min-h-11 sm:min-h-9"
+                                            >
+                                                {t('settings.mcp.selfHost.openApiToken')}
+                                            </Button>
+                                        </div>
+
+                                        <div className="flex flex-col gap-2 border-t border-border/40 pt-3 sm:flex-row sm:items-end">
+                                            <Field
+                                                label={t('settings.mcp.selfHost.tokenLabel')}
+                                                htmlFor="mcp-cf-api-token"
+                                                hint={t('settings.mcp.selfHost.tokenHint')}
+                                                error={cfDeployError ?? undefined}
+                                                className="flex-1"
+                                            >
+                                                <TextInput
+                                                    id="mcp-cf-api-token"
+                                                    type="password"
+                                                    autoComplete="off"
+                                                    value={cfApiToken}
+                                                    disabled={cfDeploying || !activeStatus}
+                                                    placeholder={t(
+                                                        'settings.mcp.selfHost.tokenPlaceholder'
+                                                    )}
+                                                    onChange={(e) => {
+                                                        setCfApiToken(e.target.value)
+                                                        setCfDeployError(null)
+                                                    }}
+                                                    className="min-h-11 font-mono text-xs sm:min-h-9"
+                                                />
+                                            </Field>
+                                            <Button
+                                                type="button"
+                                                disabled={
+                                                    cfDeploying ||
+                                                    !activeStatus ||
+                                                    !cfApiToken.trim()
+                                                }
+                                                onClick={() => void handleDeployCloudflareRelay()}
+                                                className="min-h-11 shrink-0 sm:min-h-9"
+                                            >
+                                                {cfDeploying
+                                                    ? t('settings.mcp.selfHost.deploying')
+                                                    : t('settings.mcp.selfHost.deployButton')}
+                                            </Button>
+                                        </div>
+
+                                        {cfDeploySuccess && (
+                                            <div className="rounded-lg bg-profit/10 px-3 py-2 text-[11px] text-profit">
+                                                {t('settings.mcp.selfHost.deploySuccess', {
+                                                    url: cfDeploySuccess
+                                                })}
+                                            </div>
+                                        )}
                                     </div>
                                 </>
                             )}

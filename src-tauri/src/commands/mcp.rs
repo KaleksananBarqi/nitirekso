@@ -4,6 +4,7 @@ use crate::models::MutationResult;
 mod desktop {
     use super::MutationResult;
     use crate::mcp::audit::McpAuditEntry;
+    use crate::mcp::cloudflare_deploy::CloudflareDeployResult;
     use crate::mcp::{McpRuntimeState, McpStatus, UpdateMcpConfigPayload};
     use tauri::State;
 
@@ -46,6 +47,17 @@ mod desktop {
     ) -> Result<MutationResult<()>, String> {
         state.clear_audit_logs();
         Ok(MutationResult::ok_unit())
+    }
+
+    #[tauri::command]
+    pub async fn deploy_mcp_cloudflare_relay(
+        state: State<'_, McpRuntimeState>,
+        api_token: String,
+    ) -> Result<MutationResult<CloudflareDeployResult>, String> {
+        match state.deploy_cloudflare_relay(api_token).await {
+            Ok(result) => Ok(MutationResult::success(result)),
+            Err(err) => Ok(MutationResult::fail(err)),
+        }
     }
 }
 
@@ -150,8 +162,25 @@ mod mobile {
         Ok(Vec::new())
     }
 
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct CloudflareDeployResult {
+        pub relay_url: String,
+        pub account_id: String,
+        pub subdomain: String,
+        pub updated_existing: bool,
+        pub status: McpStatus,
+    }
+
     #[tauri::command]
     pub fn clear_mcp_audit_logs() -> Result<MutationResult<()>, String> {
+        Ok(MutationResult::fail(MOBILE_UNSUPPORTED_MSG))
+    }
+
+    #[tauri::command]
+    pub async fn deploy_mcp_cloudflare_relay(
+        _api_token: String,
+    ) -> Result<MutationResult<CloudflareDeployResult>, String> {
         Ok(MutationResult::fail(MOBILE_UNSUPPORTED_MSG))
     }
 }

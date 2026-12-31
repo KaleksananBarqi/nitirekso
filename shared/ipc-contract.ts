@@ -575,6 +575,14 @@ export interface McpAuditEntry {
     summary: string
 }
 
+export interface CloudflareDeployResult {
+    relayUrl: string
+    accountId: string
+    subdomain: string
+    updatedExisting: boolean
+    status: McpStatus
+}
+
 /** Bentuk `window.api` yang diekspos preload ke renderer. */
 export interface PreloadApi {
     getAppHealth(): Promise<AppHealth>
@@ -707,6 +715,7 @@ export interface PreloadApi {
     rotateMcpToken(): Promise<MutationResult<McpStatus>>
     getMcpAuditLogs(): Promise<McpAuditEntry[]>
     clearMcpAuditLogs(): Promise<MutationResult<void>>
+    deployMcpCloudflareRelay(apiToken: string): Promise<MutationResult<CloudflareDeployResult>>
     onMcpDataChanged(callback: () => void): () => void
     onMcpStatusChanged(callback: (status: McpStatus) => void): () => void
 }
