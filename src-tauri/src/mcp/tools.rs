@@ -600,7 +600,6 @@ pub fn execute_tool(
             let trade_id = req_i64(map, "tradeId")?;
             let planned_risk = match map.get("plannedRisk") {
                 None => None,
-                Some(Value::Null) => None,
                 Some(Value::Object(pr)) => Some(PlannedRiskPatch {
                     planned_stop: parse_double_opt_f64(pr, "plannedStop")?,
                     planned_target: parse_double_opt_f64(pr, "plannedTarget")?,

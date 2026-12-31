@@ -474,6 +474,7 @@ impl McpRuntimeState {
             account_id: deployed.account_id,
             subdomain: deployed.subdomain,
             updated_existing: deployed.updated_existing,
+            health_verified: deployed.health_verified,
             status,
         })
     }

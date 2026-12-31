@@ -9,7 +9,6 @@ use uuid::Uuid;
 
 pub const DEFAULT_MCP_PORT: u16 = 47850;
 pub const DEFAULT_RELAY_URL: &str = "";
-const LEGACY_SHARED_RELAY_URL: &str = "https://mcp-relay.nitirekso.workers.dev";
 pub const CONFIG_FILE_NAME: &str = "mcp-config.json";
 pub const TOKEN_FILE_NAME: &str = "mcp-token.bin";
 pub const KEY_FILE_NAME: &str = "mcp-key.bin";
@@ -244,15 +243,6 @@ pub fn load_or_create_config(dir: &Path) -> Result<McpLocalConfig, String> {
             .map_err(|e| format!("Gagal membaca konfigurasi lokal MCP: {}", e))?;
         let mut cfg: McpLocalConfig = serde_json::from_str(&raw)
             .map_err(|e| format!("Format mcp-config.json tidak valid: {}", e))?;
-        if cfg.relay_url.trim().trim_end_matches('/') == LEGACY_SHARED_RELAY_URL {
-            cfg.relay_url = DEFAULT_RELAY_URL.to_string();
-            cfg.remote_enabled = if cfg.custom_relay_url.as_deref().map(str::trim).unwrap_or("").is_empty() {
-                false
-            } else {
-                cfg.remote_enabled
-            };
-            save_config(dir, &cfg)?;
-        }
         if cfg.relay_id.trim().is_empty() {
             cfg.relay_id = Uuid::new_v4().to_string();
             save_config(dir, &cfg)?;

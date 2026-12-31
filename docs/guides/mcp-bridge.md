@@ -203,7 +203,7 @@ Saat toggle **Izinkan Agen Menulis Jurnal & Review** dinyalakan (`ON`), hanya 3 
 | `503 Service Unavailable` (`nitirekso desktop is offline`) | Aplikasi desktop **nitirekso** sedang tertutup, toggle Remote MCP nonaktif, atau koneksi WebSocket belum tersambung. | Buka **nitirekso**, pastikan toggle Remote MCP menyala, dan tunggu status **Relay Tersambung**. |
 | `504 Gateway Timeout` | Aplikasi desktop tidak selesai merespons dalam batas waktu `25 detik`. | Pastikan komputer tidak sedang sleep/hang, persempit rentang filter `list_trades` atau `get_performance_summary`, lalu coba kembali. |
 | Error JSON-RPC `-32001` (`WriteDisabled`) | Agen memanggil `update_trade_journal`, `create_review_document`, atau `update_review_document` saat mode Read-Only. | Jika memang ingin mengizinkan penulisan jurnal/review, aktifkan toggle **Izinkan Agen Menulis Jurnal & Review** di tab **MCP / AI Bridge**. |
-| `Custom Relay URL wajib memakai https://...` | URL relay kustom memakai skema `http://` publik atau skema lain. | Gunakan `https://...` untuk relay produksi. Skema `http://` hanya diizinkan untuk `http://127.0.0.1` atau `http://localhost` saat pengujian lokal. |
+| `Custom Relay URL wajib memakai https://...` | URL relay kustom memakai skema `http://` publik atau skema lain. | Gunakan `https://...` untuk relay produksi. Skema `http://` hanya diizinkan untuk `http://127.0.0.1`, `http://localhost`, atau `http://[::1]` saat pengujian lokal. |
 
 ---
 

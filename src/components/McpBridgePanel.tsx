@@ -540,7 +540,7 @@ export function McpBridgePanel(): React.JSX.Element {
                 />
                 <div className="flex flex-col gap-4 p-4">
                     {/* Local MCP Toggle + Port */}
-                    <div className="flex flex-col gap-3 rounded-lg bg-background p-3.5 ring-1 ring-border/40">
+                    <div className="flex flex-col gap-3 rounded-lg bg-muted/35 p-3.5">
                         <ToggleSwitch
                             id="mcp-local-toggle"
                             checked={Boolean(activeStatus?.localEnabled)}
@@ -592,7 +592,7 @@ export function McpBridgePanel(): React.JSX.Element {
                     </div>
 
                     {/* Remote MCP Toggle + One-Click Cloudflare Deploy + Collapsible Manual URL */}
-                    <div className="flex flex-col gap-3 rounded-lg bg-background p-3.5 ring-1 ring-border/40">
+                    <div className="flex flex-col gap-3 rounded-lg bg-muted/35 p-3.5">
                         <ToggleSwitch
                             id="mcp-remote-toggle"
                             checked={Boolean(activeStatus?.remoteEnabled)}
@@ -631,7 +631,7 @@ export function McpBridgePanel(): React.JSX.Element {
                         )}
 
                         {/* Pasang Relay Otomatis ke Cloudflare (Tanpa Terminal) */}
-                        <div className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3.5 ring-1 ring-border/40">
+                        <div className="flex flex-col gap-3 rounded-lg bg-background/70 p-3.5">
                             <div className="flex flex-col gap-1">
                                 <p className="text-xs font-semibold text-foreground">
                                     {t('settings.mcp.selfHost.title')}
@@ -1045,7 +1045,7 @@ export function McpBridgePanel(): React.JSX.Element {
                             id={`mcp-guide-panel-${guideTab}`}
                             role="tabpanel"
                             aria-labelledby={`mcp-guide-tab-${guideTab}`}
-                            className="flex flex-col gap-3 rounded-lg bg-background p-3.5 ring-1 ring-border/40"
+                            className="flex flex-col gap-3 rounded-lg bg-muted/35 p-3.5"
                         >
                             {guideTab === 'local' && activeStatus && (
                                 <>
@@ -1225,7 +1225,7 @@ export function McpBridgePanel(): React.JSX.Element {
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto rounded-lg ring-1 ring-border/40">
+                        <div className="overflow-x-auto rounded-lg bg-muted/25">
                             <table className="w-full border-collapse text-xs">
                                 <thead className="border-b border-border/50 bg-muted/50 text-left text-[11px] font-semibold text-muted-foreground">
                                     <tr>
@@ -1324,7 +1324,7 @@ function SnippetBlock({
                     {copied ? copiedLabel : copyLabel}
                 </Button>
             </div>
-            <pre className="overflow-x-auto rounded-lg bg-muted/60 p-3 font-mono text-[11px] leading-relaxed text-foreground ring-1 ring-border/40">
+            <pre className="overflow-x-auto rounded-lg bg-muted/65 p-3 font-mono text-[11px] leading-relaxed text-foreground">
                 <code>{code}</code>
             </pre>
         </div>

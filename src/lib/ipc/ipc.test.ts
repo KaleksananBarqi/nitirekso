@@ -733,6 +733,7 @@ describe('NativeTauriAdapter & Error Normalization', () => {
                 accountId: 'acc-1',
                 subdomain: 'user',
                 updatedExisting: false,
+                healthVerified: true,
                 status: sampleStatus,
             },
         })

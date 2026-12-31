@@ -1,3 +1,5 @@
+// Generated via mcp-relay: npm run build:bundle - jangan edit manual.
+
 // src/shared.ts
 var TOKEN_HASH_HEADER = "X-Nitirekso-Token-Hash";
 var RELAY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;

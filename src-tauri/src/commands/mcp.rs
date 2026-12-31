@@ -169,6 +169,7 @@ mod mobile {
         pub account_id: String,
         pub subdomain: String,
         pub updated_existing: bool,
+        pub health_verified: bool,
         pub status: McpStatus,
     }
 

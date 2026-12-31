@@ -91,7 +91,8 @@ export const IPC_CHANNELS = {
     mcpUpdateConfig: 'mcp:updateConfig',
     mcpRotateToken: 'mcp:rotateToken',
     mcpGetAuditLogs: 'mcp:getAuditLogs',
-    mcpClearAuditLogs: 'mcp:clearAuditLogs'
+    mcpClearAuditLogs: 'mcp:clearAuditLogs',
+    mcpDeployCloudflareRelay: 'mcp:deployCloudflareRelay'
 } as const
 
 /** Exchange yang bisa disinkronkan. */
@@ -580,6 +581,7 @@ export interface CloudflareDeployResult {
     accountId: string
     subdomain: string
     updatedExisting: boolean
+    healthVerified: boolean
     status: McpStatus
 }
 

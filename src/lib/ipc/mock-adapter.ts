@@ -1320,6 +1320,7 @@ export class InMemoryMockAdapter implements IpcClient {
                 accountId: 'mock-account-id',
                 subdomain,
                 updatedExisting: false,
+                healthVerified: true,
                 status: { ...nextStatus },
             })
         },

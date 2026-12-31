@@ -591,4 +591,37 @@ mod tests {
         assert_eq!(resp.http_status, 202);
         assert!(resp.body.is_none());
     }
+
+    #[test]
+    fn test_update_trade_journal_rejects_null_planned_risk() {
+        let (conn, trade_id) = setup_db();
+        let audit = Mutex::new(McpAuditLog::new());
+        let ctx = ToolExecutionContext {
+            conn: &conn,
+            vault: None,
+            app_handle: None,
+            mask_usd: true,
+            allow_write: true,
+        };
+        let resp = handle_json_rpc(
+            &ctx,
+            &audit,
+            McpSource::Local,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": {
+                    "name": "update_trade_journal",
+                    "arguments": {
+                        "tradeId": trade_id,
+                        "plannedRisk": null
+                    }
+                }
+            })
+            .to_string(),
+        );
+        let body = resp.body.unwrap();
+        assert_eq!(body["error"]["code"], -32602);
+    }
 }

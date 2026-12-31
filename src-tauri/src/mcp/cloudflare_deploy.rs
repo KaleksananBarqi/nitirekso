@@ -19,6 +19,7 @@ pub struct DeployedWorkerInfo {
     pub account_id: String,
     pub subdomain: String,
     pub updated_existing: bool,
+    pub health_verified: bool,
 }
 
 /// Hasil deploy otomatis Cloudflare Relay yang dikembalikan ke frontend Settings.
@@ -29,6 +30,7 @@ pub struct CloudflareDeployResult {
     pub account_id: String,
     pub subdomain: String,
     pub updated_existing: bool,
+    pub health_verified: bool,
     pub status: McpStatus,
 }
 
@@ -115,6 +117,48 @@ async fn read_cf_json(resp: reqwest::Response) -> (reqwest::StatusCode, Value) {
     (status, json_body)
 }
 
+fn check_cf_response(
+    status: reqwest::StatusCode,
+    body: &Value,
+    context: &str,
+    auth_error_msg: &str,
+) -> Result<(), String> {
+    if status.as_u16() == 401 || status.as_u16() == 403 {
+        return Err(auth_error_msg.to_string());
+    }
+    if !status.is_success() || !body.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Err(format!("{}: {}", context, format_cf_errors(body)));
+    }
+    Ok(())
+}
+
+async fn upload_worker_script(
+    client: &reqwest::Client,
+    script_url: &str,
+    auth_header: &str,
+    include_migration: bool,
+) -> Result<(reqwest::StatusCode, Value), String> {
+    let metadata_json = serde_json::to_string(&build_worker_metadata(include_migration))
+        .map_err(|e| format!("Gagal serialisasi metadata Worker: {}", e))?;
+    let (content_type, multipart_body) =
+        build_multipart_worker_body(&metadata_json, RELAY_WORKER_BUNDLE);
+
+    let resp = client
+        .put(script_url)
+        .header(reqwest::header::AUTHORIZATION, auth_header)
+        .header(reqwest::header::CONTENT_TYPE, content_type)
+        .body(multipart_body)
+        .send()
+        .await
+        .map_err(|e| format!("Gagal mengunggah Worker ke Cloudflare: {}", e))?;
+    Ok(read_cf_json(resp).await)
+}
+
+fn is_missing_do_migration_error(body: &Value) -> bool {
+    let msg = format_cf_errors(body).to_lowercase();
+    msg.contains("durable object") || msg.contains("migration") || msg.contains("mcprelaysession")
+}
+
 /// Men-deploy Worker `nitirekso-mcp-relay` ke akun Cloudflare pengguna via REST API v4.
 /// Token hanya dipakai sementara di memori dan tidak pernah ditulis ke disk atau log.
 pub async fn deploy_relay_to_cloudflare(
@@ -147,18 +191,12 @@ pub async fn deploy_relay_to_cloudflare(
         .await
         .map_err(|e| format!("Gagal menghubungi Cloudflare API: {}", e))?;
     let (acc_status, acc_json) = read_cf_json(accounts_resp).await;
-    if acc_status.as_u16() == 401 || acc_status.as_u16() == 403 {
-        return Err(
-            "API Token Cloudflare tidak valid atau tidak memiliki izin Accounts/Workers."
-                .to_string(),
-        );
-    }
-    if !acc_status.is_success() || !acc_json.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
-        return Err(format!(
-            "Gagal membaca akun Cloudflare: {}",
-            format_cf_errors(&acc_json)
-        ));
-    }
+    check_cf_response(
+        acc_status,
+        &acc_json,
+        "Gagal membaca akun Cloudflare",
+        "API Token Cloudflare tidak valid atau tidak memiliki izin Accounts/Workers.",
+    )?;
     let account_id = acc_json
         .get("result")
         .and_then(|v| v.as_array())
@@ -187,18 +225,12 @@ pub async fn deploy_relay_to_cloudflare(
                 .to_string(),
         );
     }
-    if sub_status.as_u16() == 401 || sub_status.as_u16() == 403 {
-        return Err(
-            "API Token Cloudflare tidak memiliki izin membaca Workers subdomain. Gunakan template Edit Cloudflare Workers."
-                .to_string(),
-        );
-    }
-    if !sub_status.is_success() || !sub_json.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
-        return Err(format!(
-            "Gagal membaca subdomain workers.dev: {}",
-            format_cf_errors(&sub_json)
-        ));
-    }
+    check_cf_response(
+        sub_status,
+        &sub_json,
+        "Gagal membaca subdomain workers.dev",
+        "API Token Cloudflare tidak memiliki izin membaca Workers subdomain. Gunakan template Edit Cloudflare Workers.",
+    )?;
     let subdomain = sub_json
         .get("result")
         .and_then(|v| v.get("subdomain"))
@@ -239,27 +271,27 @@ pub async fn deploy_relay_to_cloudflare(
         }
     };
 
-    // 4. Upload Worker bundle sebagai ES module + Durable Object SQLite binding
-    let metadata_json = serde_json::to_string(&build_worker_metadata(!script_exists))
-        .map_err(|e| format!("Gagal serialisasi metadata Worker: {}", e))?;
-    let (content_type, multipart_body) =
-        build_multipart_worker_body(&metadata_json, RELAY_WORKER_BUNDLE);
-
-    let put_resp = client
-        .put(&script_url)
-        .header(reqwest::header::AUTHORIZATION, &auth_header)
-        .header(reqwest::header::CONTENT_TYPE, content_type)
-        .body(multipart_body)
-        .send()
-        .await
-        .map_err(|e| format!("Gagal mengunggah Worker ke Cloudflare: {}", e))?;
-    let (put_status, put_json) = read_cf_json(put_resp).await;
-    if !put_status.is_success() || !put_json.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
-        return Err(format!(
-            "Gagal memasang Worker di Cloudflare: {}",
-            format_cf_errors(&put_json)
-        ));
+    // 4. Upload Worker bundle sebagai ES module + Durable Object SQLite binding.
+    // Bila script lama ada tetapi belum memiliki migrasi Durable Object SQLite, coba ulang sekali dengan migrasi v1.
+    let (mut put_status, mut put_json) =
+        upload_worker_script(&client, &script_url, &auth_header, !script_exists).await?;
+    if script_exists
+        && (!put_status.is_success()
+            || !put_json
+                .get("success")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false))
+        && is_missing_do_migration_error(&put_json)
+    {
+        (put_status, put_json) =
+            upload_worker_script(&client, &script_url, &auth_header, true).await?;
     }
+    check_cf_response(
+        put_status,
+        &put_json,
+        "Gagal memasang Worker di Cloudflare",
+        "API Token Cloudflare tidak memiliki izin mengunggah Worker. Gunakan template Edit Cloudflare Workers.",
+    )?;
 
     // 5. Aktifkan rute publik workers.dev pada script
     let enable_resp = client
@@ -271,26 +303,23 @@ pub async fn deploy_relay_to_cloudflare(
         .await
         .map_err(|e| format!("Gagal mengaktifkan subdomain Worker: {}", e))?;
     let (enable_status, enable_json) = read_cf_json(enable_resp).await;
-    if !enable_status.is_success()
-        || !enable_json
-            .get("success")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-    {
-        return Err(format!(
-            "Worker terunggah tetapi gagal mengaktifkan URL workers.dev: {}",
-            format_cf_errors(&enable_json)
-        ));
-    }
+    check_cf_response(
+        enable_status,
+        &enable_json,
+        "Worker terunggah tetapi gagal mengaktifkan URL workers.dev",
+        "API Token Cloudflare tidak memiliki izin mengaktifkan subdomain workers.dev.",
+    )?;
 
     let relay_url = format!("https://{}.{}.workers.dev", WORKER_SCRIPT_NAME, subdomain);
 
-    // 6. Verifikasi health check singkat (best-effort karena propagasi edge butuh 1-2 detik)
+    // 6. Verifikasi health check singkat (propagasi edge Cloudflare bisa butuh 1-2 detik)
+    let mut health_verified = false;
     if verify_health {
         let health_url = format!("{}/health", relay_url);
         for _ in 0..3 {
             if let Ok(resp) = client.get(&health_url).send().await {
                 if resp.status().is_success() {
+                    health_verified = true;
                     break;
                 }
             }
@@ -303,6 +332,7 @@ pub async fn deploy_relay_to_cloudflare(
         account_id,
         subdomain,
         updated_existing: script_exists,
+        health_verified,
     })
 }
 
@@ -518,5 +548,77 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.contains("workers.dev"));
+    }
+
+    #[tokio::test]
+    async fn test_redeploy_collision_with_non_do_script_retries_with_migration() {
+        let put_attempts = Arc::new(Mutex::new(Vec::<String>::new()));
+        let attempts_clone = put_attempts.clone();
+        let app = Router::new()
+            .route(
+                "/accounts",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        Json(json!({ "success": true, "result": [{ "id": "acc-12345" }] })),
+                    )
+                }),
+            )
+            .route(
+                "/accounts/{acc}/workers/subdomain",
+                get(|| async {
+                    (
+                        StatusCode::OK,
+                        Json(json!({ "success": true, "result": { "subdomain": "budi-trader" } })),
+                    )
+                }),
+            )
+            .route(
+                "/accounts/{acc}/workers/scripts/{name}",
+                get(|| async { (StatusCode::OK, Json(json!({ "success": true }))) }).put(
+                    move |body: Bytes| {
+                        let attempts_clone = attempts_clone.clone();
+                        async move {
+                            let text = String::from_utf8_lossy(&body).to_string();
+                            let mut guard = attempts_clone.lock().unwrap();
+                            guard.push(text.clone());
+                            if guard.len() == 1 {
+                                (
+                                    StatusCode::BAD_REQUEST,
+                                    Json(json!({
+                                        "success": false,
+                                        "errors": [{ "code": 10064, "message": "Cannot bind Durable Object namespace without migration" }]
+                                    })),
+                                )
+                            } else {
+                                (
+                                    StatusCode::OK,
+                                    Json(json!({ "success": true, "result": { "id": WORKER_SCRIPT_NAME } })),
+                                )
+                            }
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/accounts/{acc}/workers/scripts/{name}/subdomain",
+                post(|| async { (StatusCode::OK, Json(json!({ "success": true }))) }),
+            );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let info = deploy_relay_to_cloudflare("cf-tok-valid", Some(&format!("http://{}", addr)), false)
+            .await
+            .unwrap();
+        assert!(info.updated_existing);
+        assert!(!info.health_verified);
+        let attempts = put_attempts.lock().unwrap();
+        assert_eq!(attempts.len(), 2);
+        assert!(!attempts[0].contains("\"migrations\""));
+        assert!(attempts[1].contains("new_sqlite_classes"));
     }
 }

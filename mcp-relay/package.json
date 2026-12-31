@@ -7,7 +7,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build:bundle": "node -e \"import('../node_modules/vite/node_modules/esbuild/lib/main.js').then((e)=>e.build({entryPoints:['src/index.ts'],bundle:true,format:'esm',target:'es2022',outfile:'../src-tauri/src/mcp/relay_worker_bundle.mjs'}))\""
+    "build:bundle": "node -e \"import('../node_modules/vite/node_modules/esbuild/lib/main.js').then((e)=>e.build({entryPoints:['src/index.ts'],bundle:true,format:'esm',target:'es2022',banner:{js:'// Generated via mcp-relay: npm run build:bundle - jangan edit manual.'},outfile:'../src-tauri/src/mcp/relay_worker_bundle.mjs'}))\""
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261229.1",
