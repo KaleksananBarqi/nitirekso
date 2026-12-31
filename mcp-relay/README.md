@@ -45,12 +45,25 @@ npm test
 
 Suite pengujian di `src/relay.test.ts` memvalidasi alur token valid (`200`), token salah (`401`), payload `> 256 KB` (`413`), rate-limit (`429`), desktop offline (`503`), timeout (`504`), penggantian koneksi socket lama saat reconnect, serta jaminan zero-storage (`storage.put` tidak pernah dipanggil).
 
+## Persiapan Akun Cloudflare (Gratis)
+
+Sebelum menjalankan `npx wrangler deploy`, siapkan akun Cloudflare gratis terlebih dahulu (tidak memerlukan kartu kredit maupun domain sendiri):
+
+1. Buka [https://dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up), daftar memakai email & password (atau Google), lalu verifikasi email dari kotak masuk.
+2. Masuk ke dashboard [https://dash.cloudflare.com](https://dash.cloudflare.com) dan **lewati** tawaran **Add a domain** bila muncul.
+3. Di menu kiri, buka **Compute (Workers) -> Workers & Pages**, lalu pilih paket **Free**.
+4. Buat subdomain **`workers.dev`** sesuai pilihanmu. Nantinya URL Worker kamu berbentuk `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`.
+
 ## Deployment
 
 ```bash
+cd mcp-relay
+npm install
 npx wrangler login
 npx wrangler deploy
 ```
+
+Saat menjalankan `npx wrangler login`, browser akan terbuka ke halaman otorisasi Cloudflare: klik **Allow** untuk menghubungkan CLI ke akunmu. Setelah `npx wrangler deploy` selesai, verifikasi endpoint `/health` dengan `curl https://<url-worker>/health`.
 
 Konfigurasi deployment berada di [wrangler.toml](wrangler.toml) dengan nama default `nitirekso-mcp-relay` dan `compatibility_date = "2025-05-01"`.
 

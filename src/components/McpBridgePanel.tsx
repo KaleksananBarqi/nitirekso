@@ -8,6 +8,12 @@ export type McpGuideTabId = 'local' | 'remote' | 'capabilities'
 
 export const MCP_GUIDE_TABS: ReadonlyArray<McpGuideTabId> = ['local', 'remote', 'capabilities']
 
+const CLOUDFLARE_SIGNUP_URL = 'https://dash.cloudflare.com/sign-up'
+const CLOUDFLARE_DEPLOY_SNIPPET = `cd mcp-relay
+npm install
+npx wrangler login
+npx wrangler deploy`
+
 /** Daftar nama tool baca yang sesuai persis dengan src-tauri/src/mcp/tools.rs. */
 export const MCP_READ_TOOLS = [
     'list_trades',
@@ -952,6 +958,60 @@ export function McpBridgePanel(): React.JSX.Element {
                                     <p className="rounded-lg bg-muted/55 px-3 py-2 text-[11px] text-muted-foreground">
                                         {t('settings.mcp.guide.remote.offlineNote')}
                                     </p>
+
+                                    <div className="flex flex-col gap-2.5 rounded-lg bg-muted/40 p-3 ring-1 ring-border/40">
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-xs font-semibold text-foreground">
+                                                    {t('settings.mcp.selfHost.title')}
+                                                </p>
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                    {t('settings.mcp.selfHost.desc')}
+                                                </p>
+                                            </div>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                onClick={() => {
+                                                    if (window.api?.openExternalUrl) {
+                                                        void window.api.openExternalUrl(
+                                                            CLOUDFLARE_SIGNUP_URL
+                                                        )
+                                                    } else {
+                                                        window.open(
+                                                            CLOUDFLARE_SIGNUP_URL,
+                                                            '_blank',
+                                                            'noopener,noreferrer'
+                                                        )
+                                                    }
+                                                }}
+                                                className="min-h-11 shrink-0 sm:min-h-9"
+                                            >
+                                                {t('settings.mcp.selfHost.openSignup')}
+                                            </Button>
+                                        </div>
+
+                                        <ol className="flex list-decimal flex-col gap-1 pl-5 text-[11px] text-muted-foreground">
+                                            <li>{t('settings.mcp.selfHost.step1')}</li>
+                                            <li>{t('settings.mcp.selfHost.step2')}</li>
+                                            <li>{t('settings.mcp.selfHost.step3')}</li>
+                                            <li>{t('settings.mcp.selfHost.step4')}</li>
+                                        </ol>
+
+                                        <SnippetBlock
+                                            title={t('settings.mcp.selfHost.snippetTitle')}
+                                            code={CLOUDFLARE_DEPLOY_SNIPPET}
+                                            copied={copiedKey === 'cloudflareDeploySnippet'}
+                                            copyLabel={t('settings.mcp.action.copy')}
+                                            copiedLabel={t('settings.mcp.action.copied')}
+                                            onCopy={() =>
+                                                void handleCopy(
+                                                    'cloudflareDeploySnippet',
+                                                    CLOUDFLARE_DEPLOY_SNIPPET
+                                                )
+                                            }
+                                        />
+                                    </div>
                                 </>
                             )}
 

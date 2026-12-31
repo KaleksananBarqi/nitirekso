@@ -210,7 +210,19 @@ Secara bawaan, **nitirekso** memakai instance relay publik gratis dan zero-stora
 - Node.js 18+ dan NPM.
 - Akun Cloudflare gratis (tidak perlu kartu kredit untuk Workers Free Plan).
 
-### Langkah Deploy
+### Langkah 1: Daftar Akun Cloudflare & Aktifkan `workers.dev` (Gratis)
+
+Jika belum punya akun Cloudflare, siapkan dulu (gratis, tanpa kartu kredit):
+
+1. Buka halaman daftar Cloudflare di [https://dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
+2. Daftar memakai **Email** dan **Password** (atau login dengan akun Google), lalu klik **Sign up**.
+3. Buka kotak masuk email kamu dan klik tautan **verifikasi email** dari Cloudflare.
+4. Setelah masuk ke dashboard [https://dash.cloudflare.com](https://dash.cloudflare.com), **lewati** prompt **Add a domain** jika muncul (kamu tidak perlu membeli atau menghubungkan domain sendiri).
+5. Di menu kiri dashboard, buka **Compute (Workers) -> Workers & Pages**.
+6. Pilih paket **Free** (USD 0/bulan, tanpa kartu kredit).
+7. Saat diminta membuat subdomain **`workers.dev`**, ketik nama subdomain pilihanmu (misalnya `nitirekso` atau username kamu) lalu simpan. URL Worker nanti akan berbentuk `https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev`.
+
+### Langkah 2: Login & Deploy `mcp-relay/`
 
 1. Masuk ke folder `mcp-relay/` di repositori ini dan pasang dependensi:
    ```bash
@@ -221,7 +233,7 @@ Secara bawaan, **nitirekso** memakai instance relay publik gratis dan zero-stora
    ```bash
    npm run typecheck && npm test
    ```
-3. Login ke akun Cloudflare melalui Wrangler:
+3. Login ke akun Cloudflare melalui Wrangler (browser akan terbuka, klik tombol **Allow**):
    ```bash
    npx wrangler login
    ```
