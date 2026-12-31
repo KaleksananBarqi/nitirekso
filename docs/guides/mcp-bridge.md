@@ -1,0 +1,251 @@
+# Panduan Lengkap `MCP Bridge` & `Managed Relay`
+
+Panduan ini menjelaskan cara menghubungkan jurnal trading desktop **nitirekso** ke harness AI lokal (seperti Antigravity, Cursor, dan Claude Desktop) maupun harness cloud di luar jaringan lokal (seperti Muse AI) menggunakan **`MCP Bridge`** dan **`Managed Relay`**.
+
+Dokumen arsitektur terkait: [ADR-0008](../adr/0008-mcp-bridge-and-zero-storage-managed-relay.md) dan panduan developer relay di [mcp-relay/README.md](../../mcp-relay/README.md).
+
+> **Catatan platform:** Fitur `MCP Bridge` hanya tersedia di aplikasi desktop **nitirekso** (Windows, macOS, dan Linux). Tab **MCP / AI Bridge** disembunyikan secara otomatis di Android.
+
+---
+
+## 1. Apa itu `MCP Bridge` & Jaminan Keamanan
+
+`MCP Bridge` adalah server Model Context Protocol (protokol `2025-03-26`) yang tertanam langsung di dalam proses backend Rust aplikasi desktop **nitirekso** (`src-tauri/src/mcp/`). Karena berjalan satu proses dengan aplikasi utama, `MCP Bridge` berbagi koneksi database SQLite WAL dan `VaultState` yang sama: setiap perubahan jurnal yang diizinkan langsung tercatat ke **Sync Vault** dan memicu pembaruan tampilan secara real-time.
+
+Jaminan keamanan dan privasi bawaan:
+
+1. **Isolasi modul keras (Hard Allowlist):** Modul `src-tauri/src/mcp/` secara struktural tidak mengimpor modul kredensial (`crate::credentials`), kunci AI (`crate::ai`), backup (`crate::backup`), rahasia vault, maupun pembacaan settings mentah (`get_all_settings`). API Key CEX (`exchange:*`), kunci API AI, dan **Vault Passphrase** mustahil diakses melalui MCP.
+2. **Nonaktif & Read-Only secara bawaan:** `MCP Bridge` mati secara default (`localEnabled: false`, `remoteEnabled: false`). Saat dinyalakan, agen AI hanya mendapat akses baca (`allowWrite: false`) hingga kamu secara sadar mengaktifkan izin tulis jurnal.
+3. **Mode Privasi default aktif (`r_multiple_only`):** Nominal USD, ukuran posisi, fee, dan saldo akun disamarkan menjadi `null` secara bawaan sehingga hanya harga pasar, rasio, dan metrik `R-multiple` yang dikirim ke AI.
+4. **Sensor path lokal permanen:** Di semua mode privasi (baik `ON` maupun `OFF`), field `screenshotPath` lokal tidak pernah dikirim ke agen AI dan selalu diganti menjadi boolean `hasScreenshot`.
+5. **Konfigurasi lokal per perangkat:** Bearer token acak 256-bit (32 byte hex) disimpan terenkripsi AES-256-GCM di `mcp-token.bin` dengan kunci lokal `mcp-key.bin` (izin berkas `0o600` di sistem Unix), terpisah dari **Sync Vault** agar rahasia token tidak pernah tersinkron ke perangkat lain.
+6. **`Managed Relay` bersifat zero-storage:** Server relay berbasis Cloudflare Workers + SQLite-backed Durable Objects hanya meneruskan frame JSON-RPC di RAM sementara. Tidak ada database jurnal yang disimpan di cloud. Saat handshake WebSocket, aplikasi hanya mengirim `SHA-256(token)` lewat header `X-Nitirekso-Token-Hash`, bukan token mentah. Verifikasi dilakukan ganda: di edge relay dan ulang secara constant-time di aplikasi desktop.
+7. **Hanya aktif saat aplikasi terbuka:** Begitu **nitirekso** ditutup, server lokal berhenti dan endpoint remote otomatis membalas `503 Service Unavailable` (`nitirekso desktop is offline`).
+8. **Audit Log Live tanpa data sensitif:** Tab **MCP / AI Bridge** menyimpan 50 panggilan tool terakhir di memori (waktu, sumber `Local`/`Relay`, nama tool, status `OK`/`Ditolak`/`Galat`, durasi dalam ms, dan ringkasan singkat) tanpa mencatat token maupun isi catatan jurnal.
+
+---
+
+## 2. Cara Mengaktifkan Local MCP (1 Menit)
+
+Gunakan mode ini jika agen AI berjalan di komputer yang sama dengan **nitirekso** (Antigravity, Cursor, atau Claude Desktop).
+
+1. Buka aplikasi desktop **nitirekso**, lalu masuk ke **Pengaturan (Settings)** dan pilih tab **MCP / AI Bridge**.
+2. Pada kartu **Status & Kontrol Utama**, nyalakan toggle **Aktifkan Local MCP**.
+   - Port bawaan adalah `47850` (rentang valid `1024` sampai `65535`). Pastikan badge berubah menjadi **Local Aktif**.
+   - Endpoint lokal terikat ketat ke loopback `http://127.0.0.1:47850/mcp` (tidak dibuka ke jaringan LAN publik).
+   - Pemeriksaan kesehatan tanpa token tersedia di `GET http://127.0.0.1:47850/health`.
+3. Pada kartu **Kredensial Koneksi & Panduan**, buka tab panduan **Harness Lokal**, lalu salin snippet JSON yang sudah otomatis terisi port dan Bearer Token aktif.
+
+### Contoh Konfigurasi Streamable HTTP (Disarankan)
+
+Tempel ke berkas konfigurasi MCP client yang mendukung Streamable HTTP (Antigravity, Cursor, dan client modern lainnya):
+
+```json
+{
+  "mcpServers": {
+    "nitirekso": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:47850/mcp",
+      "headers": {
+        "Authorization": "Bearer GANTI_DENGAN_TOKEN_DARI_SETTINGS"
+      }
+    }
+  }
+}
+```
+
+### Fallback `stdio` via `npx mcp-remote`
+
+Jika client MCP kamu (misalnya versi lama Claude Desktop) hanya mendukung transport `stdio`, gunakan fallback berikut:
+
+```json
+{
+  "mcpServers": {
+    "nitirekso": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://127.0.0.1:47850/mcp",
+        "--header",
+        "Authorization: Bearer GANTI_DENGAN_TOKEN_DARI_SETTINGS"
+      ]
+    }
+  }
+}
+```
+
+Simpan konfigurasi lalu muat ulang client AI. Setiap panggilan tool akan langsung muncul pada bagian **Audit Log Live** di **nitirekso**.
+
+---
+
+## 3. Cara Mengaktifkan Remote MCP / Luar LAN (Muse AI & Cloud Harness)
+
+Gunakan mode ini jika harness AI berada di cloud atau perangkat berbeda (misalnya Muse AI) tanpa perlu membuka terminal, tanpa port-forwarding router, dan tanpa akun Cloudflare.
+
+1. Di **Pengaturan -> MCP / AI Bridge**, nyalakan toggle **Aktifkan Remote MCP (Luar LAN / Managed Relay)**.
+2. Tunggu beberapa detik hingga badge status berubah menjadi **Relay Tersambung**.
+   - Aplikasi akan membuka koneksi WebSocket keluar ke `wss://mcp-relay.nitirekso.workers.dev/connect/<relayId>` (atau URL kustom jika diatur) dengan heartbeat ping tiap `30 detik`.
+   - Jika jaringan sempat terputus (ganti Wi-Fi atau laptop bangun dari sleep), client otomatis menyambung ulang dengan exponential backoff + jitter hingga maksimal `30 detik`.
+3. Pada kartu **Kredensial Koneksi & Panduan**, salin **Endpoint Remote (Managed Relay)** dengan format:
+   ```text
+   https://mcp-relay.nitirekso.workers.dev/r/<relayId>/mcp
+   ```
+   lalu salin **Bearer Token** aktif.
+4. Buka menu **Remote MCP** di Muse AI atau harness cloud pilihanmu dan tempel URL endpoint serta header autentikasi Bearer Token tersebut. Untuk harness berbasis JSON, formatnya sama seperti berikut:
+
+```json
+{
+  "mcpServers": {
+    "nitirekso": {
+      "type": "streamable-http",
+      "url": "https://mcp-relay.nitirekso.workers.dev/r/<relayId>/mcp",
+      "headers": {
+        "Authorization": "Bearer GANTI_DENGAN_TOKEN_DARI_SETTINGS"
+      }
+    }
+  }
+}
+```
+
+### Perilaku Saat Aplikasi Ditutup & Rotasi Token
+
+- **Otomatis Offline (`503`):** Koneksi remote hanya hidup selama aplikasi desktop **nitirekso** terbuka. Saat aplikasi ditutup atau toggle Remote MCP dimatikan, **nitirekso** mengirim frame WebSocket `Close` bersih dan setiap panggilan ke endpoint remote langsung dibalas HTTP `503 Service Unavailable` dengan pesan `"nitirekso desktop is offline"`.
+- **Putar Token (Rotate Token):** Jika token diduga bocor atau ingin mengganti akses, klik **Putar Token** lalu **Konfirmasi Putar**. Token lama seketika tidak berlaku, relay langsung tersambung ulang memakai hash token baru, dan semua client AI harus diperbarui dengan token baru.
+
+---
+
+## 4. Mode Privasi (`R-Multiple Only`) & Izin Tulis
+
+Kedua pengaturan berada di kartu **Privasi & Izin Akses** pada tab **MCP / AI Bridge**.
+
+### A. Sembunyikan Nominal USD & Saldo (`maskUsd`, default `ON`)
+
+Mode ini menyala secara bawaan dengan label payload `privacyMode: "r_multiple_only"`. Tujuannya agar besaran modal, ukuran posisi, nilai PnL dolar, biaya komisi, dan saldo akun tidak ikut terkirim ke penyedia model AI ketika kamu hanya butuh evaluasi kualitas eksekusi, disiplin rencana, atau pola psikologi.
+
+| Tool / Area | Disamarkan (`null`) saat `ON` | Tetap Dikirim saat `ON` |
+| --- | --- | --- |
+| `list_trades` | `size`, `realizedPnl` | `id`, `exchange`, `symbol`, `direction`, `entryPrice`, `exitPrice`, `entryTime`, `exitTime`, `leverage`, `marginMode`, `pnlSource`, `rMultiple`, `setupTag`, `emotionTag`, `executionGrade`, `hasScreenshot`, `tags` |
+| `get_trade` & `update_trade_journal` | `size`, `realizedPnl`, `feeOpen`, `feeClose`, `feeOpenMaker`, `feeCloseMaker`, `fundingFee`, `plannedRisk.riskAmount` | Seluruh field harga, waktu, leverage, `marginMode`, `pnlSource`, `externalId`, `rMultiple`, `plannedRisk.plannedStop`, `plannedRisk.plannedTarget`, `plannedRisk.plannedRr`, `journal` (`hasScreenshot` menggantikan `screenshotPath`), `checklist`, `tags` |
+| `get_performance_summary` | `netPnl`, `profitFactor`, serta `netPnl` pada `bySetup`, `byEmotion`, `byGrade` | `totalTrades`, `wins`, `losses`, `breakeven`, `winRate`, `totalR`, `avgR`, `expectancyR`, `tradesWithR`, dan statistik R / win rate per setup, emosi, serta grade |
+| `get_balances` | `total`, `available`, `unrealizedPnl` | `exchange`, `asset`, `updatedAt`, dan catatan bahwa nominal saldo disamarkan |
+
+**Kapan aman mematikan toggle ini (`privacyMode: "full"`)?**  
+Matikan hanya jika kamu memang membutuhkan AI untuk menghitung PnL bersih, profit factor, total komisi/funding fee dalam USD, atau alokasi ekuitas akun, dan kamu nyaman membagikan nominal tersebut kepada penyedia LLM atau harness yang sedang terhubung.
+
+Di mode `ON` maupun `OFF`, path berkas lokal `screenshotPath` tetap **selalu** disensor dan diganti menjadi boolean `hasScreenshot`.
+
+### B. Izinkan Agen Menulis Jurnal & Review (`allowWrite`, default `OFF`)
+
+Saat `allowWrite` mati (`OFF`), hanya 7 tool baca yang diiklankan oleh `tools/list`. Jika client mencoba memanggil tool tulis secara langsung, server menolaknya dengan kode galat `-32001` (`WriteDisabled`) dan mencatatnya sebagai `Ditolak` di audit log.
+
+Saat toggle **Izinkan Agen Menulis Jurnal & Review** dinyalakan (`ON`), hanya 3 tool berikut yang dibuka:
+- `update_trade_journal` (hanya mengubah field jurnal: `setupTag`, `preTradeThesis`, `postTradeReview`, `emotionTag`, `executionGrade`, `tags`, `checklist`, dan `plannedRisk`)
+- `create_review_document` (membuat dokumen review baru bertipe `weekly`, `monthly`, atau `free`)
+- `update_review_document` (memperbarui dokumen review yang sudah ada)
+
+**Aksi dan field yang dikunci mati secara permanen (tetap mustahil meskipun `allowWrite` aktif):**
+- Tidak ada tool untuk menghapus trade (`delete_trade`) atau menghapus dokumen review (`delete_review_document`).
+- Tidak ada tool untuk membuat trade manual atau memicu **Exchange Sync**.
+- `update_trade_journal` tidak pernah menyentuh `entryPrice`, `exitPrice`, `size`, `realizedPnl`, `feeOpen`, `feeClose`, `feeOpenMaker`, `feeCloseMaker`, `fundingFee`, `externalId`, `pnlSource`, maupun `screenshotPath`.
+
+---
+
+## 5. Daftar 10 Tool & Contoh Prompt Praktis
+
+### 7 Tool Baca (Selalu Aktif)
+
+| Nama Tool | Parameter Utama | Fungsi |
+| --- | --- | --- |
+| `list_trades` | `exchange`, `symbol`, `from`, `to` (epoch ms `exitTime`), `setupTag`, `limit` (bawaan `50`, maks `200`), `offset` | Menampilkan daftar transaksi jurnal dengan filter opsional. |
+| `get_trade` | `id` (wajib) | Detail satu transaksi beserta jurnal, `plannedRisk`, `checklist`, dan `tags`. |
+| `get_trade_meta` | *(tanpa parameter)* | Mengembalikan daftar simbol, setup tag, emotion tag, custom tag, template checklist, dan total trade. |
+| `get_performance_summary` | `exchange`, `symbol`, `from`, `to`, `setupTag` | Statistik `winRate`, `totalR`, `avgR`, `expectancyR`, breakdown setup/emosi/grade; `netPnl` dan `profitFactor` hanya muncul bila `maskUsd` nonaktif. |
+| `get_balances` | *(tanpa parameter)* | Daftar saldo per bursa dan aset (seluruh angka bernilai `null` saat `maskUsd` aktif). |
+| `list_review_documents` | `periodType` (`weekly`, `monthly`, `free`, `all`) | Daftar dokumen evaluasi berkala. |
+| `get_review_document` | `id` (wajib) | Isi lengkap satu dokumen evaluasi berkala. |
+
+### 3 Tool Tulis (Hanya Saat `allowWrite` Aktif)
+
+| Nama Tool | Parameter Utama | Fungsi |
+| --- | --- | --- |
+| `update_trade_journal` | `tradeId` (wajib), `setupTag`, `preTradeThesis`, `postTradeReview`, `emotionTag`, `executionGrade`, `tags`, `checklist`, `plannedRisk` (`plannedStop`, `plannedTarget`, `riskAmount`, `plannedRr`) | Memperbarui catatan jurnal dan rencana risiko secara parsial tanpa mengubah angka eksekusi maupun `screenshotPath`. |
+| `create_review_document` | `periodType` (`weekly` / `monthly` / `free`, wajib), `title` (wajib), `contentMd` (wajib), `periodStart`, `periodEnd`, `tags` | Membuat dokumen evaluasi/review baru. |
+| `update_review_document` | `id` (wajib), `periodType`, `periodStart`, `periodEnd`, `title`, `contentMd`, `tags` | Memperbarui dokumen evaluasi yang sudah ada. |
+
+### Contoh Prompt Praktis
+
+**1. Evaluasi kualitas eksekusi (Read-Only, aman dengan `maskUsd: ON`)**
+> Ambil ringkasan performa 30 hari terakhir dengan `get_performance_summary` lalu tarik 20 trade terbaru yang relevan lewat `list_trades`. Identifikasi setup mana yang memberi `avgR` positif dan trade mana yang punya execution grade `C` atau `D`. Jangan tebak nominal USD jika sedang disamarkan.
+
+**2. Audit psikologi dan emosi**
+> Bandingkan performa berdasarkan `byEmotion` dari `get_performance_summary`. Periksa `postTradeReview` pada beberapa transaksi dengan tag emosi negatif lewat `get_trade`, lalu rangkum 3 pemicu kesalahan paling sering dan 3 aturan praktis sebelum entry berikutnya.
+
+**3. Menyusun dokumen review mingguan langsung ke nitirekso (Butuh `allowWrite: ON`)**
+> Baca transaksi 7 hari terakhir dan statistik mingguan, lalu periksa apakah sudah ada dokumen review minggu ini melalui `list_review_documents`. Jika belum ada, buat dokumen baru bertipe `weekly` memakai `create_review_document` berisi evaluasi proses, trade terbaik berdasarkan R-multiple, pelanggaran SOP, dan target fokus minggu depan.
+
+---
+
+## 6. Troubleshooting Umum
+
+| Gejala / Kode HTTP | Penyebab Umum | Solusi |
+| --- | --- | --- |
+| Gagal mengikat `127.0.0.1:47850` (port bentrok) | Port `47850` sudah dipakai aplikasi lain. | Ubah nilai **Port Local MCP** di tab **MCP / AI Bridge** ke port lain (rentang `1024`-`65535`), klik **Simpan Port**, lalu perbarui URL di client AI. |
+| `401 Unauthorized` | Token tidak dikirim, format header salah, atau token baru saja dirotasi dengan **Putar Token**. | Pastikan header bernilai persis `Authorization: Bearer <TOKEN>`. Salin ulang token terbaru dari Settings ke seluruh client lokal maupun remote. |
+| `403 Forbidden` (Local MCP) | Header `Host` bukan `127.0.0.1:<port>` / `localhost:<port>`, atau header `Origin` berasal dari domain luar (proteksi DNS rebinding). | Hubungi langsung alamat loopback `http://127.0.0.1:<port>/mcp`. Untuk web client lokal, hanya origin `tauri://localhost`, `https://tauri.localhost`, `http://127.0.0.1`, dan `http://localhost` (dengan port angka opsional) yang diizinkan. |
+| `413 Payload Too Large` | Ukuran body permintaan melebihi batas `256 KB` (`262144` byte). | Perkecil isi argumen permintaan (misalnya pecah `contentMd` review yang sangat panjang atau kurangi jumlah data yang dikirim sekaligus). |
+| `429 Too Many Requests` | Melewati batas rate-limit relay `60 request/menit` per `relay_id`. | Tunggu sesuai durasi detik pada header `Retry-After`, lalu kurangi frekuensi polling atau gabungkan pembacaan (misalnya gunakan `list_trades` dengan `limit` lebih efisien daripada puluhan panggilan satuan). |
+| `503 Service Unavailable` (`nitirekso desktop is offline`) | Aplikasi desktop **nitirekso** sedang tertutup, toggle Remote MCP nonaktif, atau koneksi WebSocket belum tersambung. | Buka **nitirekso**, pastikan toggle Remote MCP menyala, dan tunggu status **Relay Tersambung**. |
+| `504 Gateway Timeout` | Aplikasi desktop tidak selesai merespons dalam batas waktu `25 detik`. | Pastikan komputer tidak sedang sleep/hang, persempit rentang filter `list_trades` atau `get_performance_summary`, lalu coba kembali. |
+| Error JSON-RPC `-32001` (`WriteDisabled`) | Agen memanggil `update_trade_journal`, `create_review_document`, atau `update_review_document` saat mode Read-Only. | Jika memang ingin mengizinkan penulisan jurnal/review, aktifkan toggle **Izinkan Agen Menulis Jurnal & Review** di tab **MCP / AI Bridge**. |
+| `Custom Relay URL wajib memakai https://...` | URL relay kustom memakai skema `http://` publik atau skema lain. | Gunakan `https://...` untuk relay produksi. Skema `http://` hanya diizinkan untuk `http://127.0.0.1` atau `http://localhost` saat pengujian lokal. |
+
+---
+
+## 7. Panduan Self-Host `Managed Relay` Gratis di Cloudflare
+
+Secara bawaan, **nitirekso** memakai instance relay publik gratis dan zero-storage di `https://mcp-relay.nitirekso.workers.dev`. Jika kamu ingin mengoperasikan relay sendiri di akun Cloudflare pribadi (sepenuhnya masuk kuota **Cloudflare Workers Free Plan** berkat SQLite-backed Durable Objects dan WebSocket Hibernation), ikuti langkah berikut:
+
+### Prasyarat
+- Node.js 18+ dan NPM.
+- Akun Cloudflare gratis (tidak perlu kartu kredit untuk Workers Free Plan).
+
+### Langkah Deploy
+
+1. Masuk ke folder `mcp-relay/` di repositori ini dan pasang dependensi:
+   ```bash
+   cd mcp-relay
+   npm install
+   ```
+2. *(Opsional namun disarankan)* Jalankan pemeriksaan tipe dan pengujian sebelum deploy:
+   ```bash
+   npm run typecheck && npm test
+   ```
+3. Login ke akun Cloudflare melalui Wrangler:
+   ```bash
+   npx wrangler login
+   ```
+4. *(Opsional)* Jika ingin memakai nama Worker sendiri, ubah field `name` di [mcp-relay/wrangler.toml](../../mcp-relay/wrangler.toml). Biarkan blok `[[migrations]]` dengan `new_sqlite_classes = ["McpRelaySession"]` apa adanya agar tetap kompatibel dengan Free Plan.
+5. Deploy ke Cloudflare:
+   ```bash
+   npx wrangler deploy
+   ```
+   Setelah selesai, Wrangler akan menampilkan URL Worker kamu, misalnya:
+   ```text
+   https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev
+   ```
+6. Verifikasi health check:
+   ```bash
+   curl https://nitirekso-mcp-relay.<subdomain-kamu>.workers.dev/health
+   ```
+   Respons normal: `{"ok":true,"service":"nitirekso-mcp-relay"}`.
+
+### Hubungkan `nitirekso` ke Relay Self-Host Kamu
+
+1. Buka **nitirekso Desktop -> Pengaturan -> MCP / AI Bridge**.
+2. Pada kartu **Status & Kontrol Utama**, klik **Atur Custom Relay URL (opsional)**.
+3. Masukkan URL Worker hasil deploy (wajib `https://`, tanpa trailing slash), lalu klik **Simpan URL**.
+4. Pastikan toggle **Aktifkan Remote MCP (Luar LAN / Managed Relay)** menyala dan tunggu status menjadi **Relay Tersambung**.
+5. Salin ulang **Endpoint Remote (Managed Relay)** yang sekarang sudah mengarah ke URL kustom kamu, lalu perbarui konfigurasi di harness cloud.
+
+Untuk kembali memakai relay bawaan **nitirekso**, cukup klik tombol **Reset Bawaan** di bagian Custom Relay URL.
