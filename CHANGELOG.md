@@ -3,6 +3,19 @@
 Semua perubahan penting pada proyek **Aplikasi Trading Journal Otomatis** dicatat di file ini.
 Format mengikuti panduan [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menganut [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.18.0] - 2026-12-31
+
+### ✨ Fitur Baru
+- **MCP Bridge di Desktop (Koneksi Langsung ke Asisten AI Lokal):** Pengguna desktop kini bisa menghubungkan jurnal **nitirekso** langsung ke Antigravity, Cursor, maupun Claude Desktop lewat tab baru **Pengaturan -> MCP / AI Bridge** tanpa perlu membuka terminal. Asisten AI dapat membaca daftar transaksi, detail rencana, statistik performa, saldo, serta dokumen evaluasi berkala, dan (bila izin tulis diaktifkan) membantu mengisi catatan jurnal serta menyusun dokumen evaluasi langsung di aplikasi.
+- **Akses Remote Luar LAN Lewat Cloudflare Pribadi (1-Klik Tanpa Terminal):** Untuk pengguna asisten AI berbasis cloud (seperti Muse AI), tersedia fitur **Pasang Relay Otomatis ke Cloudflare** langsung di dalam aplikasi memakai akun Cloudflare gratis milik masing-masing pengguna (tanpa server bersama, tanpa terminal, tanpa perlu membuat Worker manual di dashboard Cloudflare, dan tanpa menyimpan data jurnal di cloud). Koneksi otomatis terputus begitu aplikasi desktop ditutup.
+- **Mode Privasi Bawaan (`R-Multiple Only`) & Log Aktivitas AI:** Secara bawaan, seluruh nominal uang, ukuran posisi, biaya transaksi, PnL USD, dan saldo akun disamarkan saat diakses AI agar hanya harga pasar, rasio, dan *R-multiple* yang terlihat. Tersedia juga **Audit Log Live** untuk memantau 50 panggilan terakhir serta tombol **Putar Token** 1 klik.
+
+### ⚡ Peningkatan
+- **Isolasi Kredensial Mutlak:** API key bursa, kunci AI, dan sandi Sync Vault terisolasi sepenuhnya dan tidak pernah bisa diakses melalui **MCP Bridge**; alamat berkas tangkapan layar lokal juga tidak pernah dikirimkan ke AI.
+- **Ketersediaan Multi-Platform:** Fitur **MCP / AI Bridge** tersedia khusus untuk aplikasi desktop (**Windows, macOS, dan Linux**), sementara aplikasi **Android** tetap berjalan ringan dan bersih tanpa menampilkan menu yang tidak relevan.
+
+---
+
 ## [1.17.0] - 2026-12-28
 
 ### ✨ Fitur Baru
