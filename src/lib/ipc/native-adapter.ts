@@ -37,6 +37,8 @@ import type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    McpAuditEntry,
+    McpStatus,
     MutationResult,
     ParseTradePlanRequest,
     ReleaseMetadataResult,
@@ -55,6 +57,7 @@ import type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateMcpConfigPayload,
     UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
 import {
@@ -67,6 +70,7 @@ import {
     type BackupClient,
     type DeviceSyncClient,
     type IpcClient,
+    type McpClient,
     type MediaClient,
     type ReviewsClient,
     type SettingsClient,
@@ -703,6 +707,104 @@ export class NativeTauriAdapter implements IpcClient {
                 { payload },
                 'AI_PARSE_PLAN_FAILED'
             )
+        },
+    }
+
+    // -----------------------------------------------------------------------
+    // Domain MCP Bridge
+    // -----------------------------------------------------------------------
+
+    public readonly mcp: McpClient = {
+        getStatus: async (): Promise<AppResult<McpStatus>> => {
+            return await invokeDirect<McpStatus>('get_mcp_status', undefined, 'MCP_STATUS_ERROR')
+        },
+
+        updateConfig: async (payload: UpdateMcpConfigPayload): Promise<AppResult<McpStatus>> => {
+            return await invokeMutation<McpStatus>(
+                'update_mcp_config',
+                { payload },
+                'MCP_CONFIG_UPDATE_FAILED'
+            )
+        },
+
+        rotateToken: async (): Promise<AppResult<McpStatus>> => {
+            return await invokeMutation<McpStatus>(
+                'rotate_mcp_token',
+                undefined,
+                'MCP_TOKEN_ROTATE_FAILED'
+            )
+        },
+
+        getAuditLogs: async (): Promise<AppResult<McpAuditEntry[]>> => {
+            return await invokeDirect<McpAuditEntry[]>(
+                'get_mcp_audit_logs',
+                undefined,
+                'MCP_AUDIT_LOGS_ERROR'
+            )
+        },
+
+        clearAuditLogs: async (): Promise<AppResult<void>> => {
+            return await invokeMutation<void>(
+                'clear_mcp_audit_logs',
+                undefined,
+                'MCP_AUDIT_CLEAR_FAILED'
+            )
+        },
+
+        onDataChanged: (callback: () => void): (() => void) => {
+            let unlistenFn: (() => void) | null = null
+            let cancelled = false
+            import('@tauri-apps/api/event')
+                .then(({ listen }) => {
+                    listen('mcp:data-changed', () => {
+                        callback()
+                    }).then((unlisten) => {
+                        if (cancelled) {
+                            unlisten()
+                        } else {
+                            unlistenFn = unlisten
+                        }
+                    })
+                })
+                .catch((e) => {
+                    console.error('[NativeTauriAdapter] Gagal listen mcp:data-changed:', e)
+                })
+
+            return () => {
+                cancelled = true
+                if (unlistenFn) {
+                    unlistenFn()
+                    unlistenFn = null
+                }
+            }
+        },
+
+        onStatusChanged: (callback: (status: McpStatus) => void): (() => void) => {
+            let unlistenFn: (() => void) | null = null
+            let cancelled = false
+            import('@tauri-apps/api/event')
+                .then(({ listen }) => {
+                    listen<McpStatus>('mcp:status-changed', (event) => {
+                        callback(event.payload)
+                    }).then((unlisten) => {
+                        if (cancelled) {
+                            unlisten()
+                        } else {
+                            unlistenFn = unlisten
+                        }
+                    })
+                })
+                .catch((e) => {
+                    console.error('[NativeTauriAdapter] Gagal listen mcp:status-changed:', e)
+                })
+
+            return () => {
+                cancelled = true
+                if (unlistenFn) {
+                    unlistenFn()
+                    unlistenFn = null
+                }
+            }
         },
     }
 

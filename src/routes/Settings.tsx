@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../components/AppShell'
 import { AiConfigPanel } from '../components/AiConfigPanel'
 import { BackupPanel } from '../components/BackupPanel'
 import { DeviceSyncPanel } from '../components/DeviceSyncPanel'
 import { ExchangeCredentials } from '../components/ExchangeCredentials'
+import { McpBridgePanel } from '../components/McpBridgePanel'
 import { SyncPanel } from '../components/SyncPanel'
 import { ShareBrandingSettings } from '../components/ShareBrandingSettings'
 import { ExportFolderSettingsCard } from '../components/ExportFolderPanel'
@@ -11,25 +12,28 @@ import { CustomColorSchemeCard } from '../components/CustomColorSchemeCard'
 import { Badge, Button, Card, CardHeader, ErrorNote, TextArea, ToggleSwitch } from '../components/ui'
 import type { Theme } from '../hooks/useTheme'
 import { LOCALE_OPTIONS, useI18n, type TranslationKey } from '../lib/i18n'
+import { isMobilePlatform } from '../lib/platform'
 import { cn } from '../lib/utils'
 
 /**
- * Settings — 5 Tab Tonal Neo-Quant Bento Shell (ADR-0005).
+ * Settings - Tab Tonal Neo-Quant Bento Shell (ADR-0005).
  *
  * 1. Tampilan & Bahasa (Unified Theme Engine + 34 Preset Jawa + Arekan i18n)
  * 2. Koneksi & Sinkron (Exchange API + Exchange Sync + Sync Vault)
  * 3. Kartu Share (Branding, Profil, Wallpaper, Template)
  * 4. Jurnal & AI (Template Checklist + AI Config)
- * 5. Cadangan & Sistem (Local Snapshot + Status Sistem)
+ * 5. MCP / AI Bridge (Desktop-only: server MCP lokal & Managed Relay)
+ * 6. Cadangan & Sistem (Local Snapshot + Status Sistem)
  */
 
-export type SettingsTabId = 'appearance' | 'connections' | 'share' | 'journal' | 'system'
+export type SettingsTabId = 'appearance' | 'connections' | 'share' | 'journal' | 'mcp' | 'system'
 
 const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; labelKey: TranslationKey }> = [
     { id: 'appearance', labelKey: 'settings.tab.appearance' },
     { id: 'connections', labelKey: 'settings.tab.connections' },
     { id: 'share', labelKey: 'settings.tab.share' },
     { id: 'journal', labelKey: 'settings.tab.journal' },
+    { id: 'mcp', labelKey: 'settings.tab.mcp' },
     { id: 'system', labelKey: 'settings.tab.system' }
 ]
 
@@ -57,13 +61,25 @@ export function Settings({
     onDataChanged
 }: SettingsProps): React.JSX.Element {
     const { locale, setLocale, t } = useI18n()
-    const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? 'appearance')
+    const isMobile = isMobilePlatform()
+    const visibleTabs = useMemo(
+        () => (isMobile ? SETTINGS_TABS.filter((tab) => tab.id !== 'mcp') : SETTINGS_TABS),
+        [isMobile]
+    )
+    const [activeTab, setActiveTab] = useState<SettingsTabId>(() => {
+        if (initialTab && !(isMobile && initialTab === 'mcp')) {
+            return initialTab
+        }
+        return 'appearance'
+    })
 
     useEffect(() => {
-        if (initialTab) {
+        if (initialTab && !(isMobile && initialTab === 'mcp')) {
             setActiveTab(initialTab)
+        } else if (isMobile && activeTab === 'mcp') {
+            setActiveTab('appearance')
         }
-    }, [initialTab])
+    }, [initialTab, isMobile, activeTab])
     const [template, setTemplate] = useState('')
     const [savingTemplate, setSavingTemplate] = useState(false)
     const [templateSaved, setTemplateSaved] = useState(false)
@@ -116,7 +132,7 @@ export function Settings({
                     aria-label={t('settings.title')}
                     className="flex items-center gap-2 overflow-x-auto pb-0.5"
                 >
-                    {SETTINGS_TABS.map((tab, idx) => {
+                    {visibleTabs.map((tab, idx) => {
                         const isActive = activeTab === tab.id
                         return (
                             <button
@@ -130,14 +146,14 @@ export function Settings({
                                 onClick={() => setActiveTab(tab.id)}
                                 onKeyDown={(e) => {
                                     let nextIdx: number | null = null
-                                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % SETTINGS_TABS.length
+                                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % visibleTabs.length
                                     else if (e.key === 'ArrowLeft')
-                                        nextIdx = (idx - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
+                                        nextIdx = (idx - 1 + visibleTabs.length) % visibleTabs.length
                                     else if (e.key === 'Home') nextIdx = 0
-                                    else if (e.key === 'End') nextIdx = SETTINGS_TABS.length - 1
+                                    else if (e.key === 'End') nextIdx = visibleTabs.length - 1
                                     if (nextIdx !== null) {
                                         e.preventDefault()
-                                        const nextTab = SETTINGS_TABS[nextIdx]!
+                                        const nextTab = visibleTabs[nextIdx]!
                                         setActiveTab(nextTab.id)
                                         document.getElementById(`settings-tab-${nextTab.id}`)?.focus()
                                     }
@@ -359,7 +375,10 @@ export function Settings({
                         </>
                     )}
 
-                    {/* ── TAB 5: CADANGAN & SISTEM ── */}
+                    {/* ── TAB 5: MCP / AI BRIDGE (Desktop-only) ── */}
+                    {!isMobile && activeTab === 'mcp' && <McpBridgePanel />}
+
+                    {/* ── TAB 6: CADANGAN & SISTEM ── */}
                     {activeTab === 'system' && (
                         <>
                             <BackupPanel onSyncComplete={onDataChanged} />

@@ -157,6 +157,15 @@ export function createTauriApi(customClient?: IpcClient): PreloadApi {
         parseTradePlanWithAi: async (payload) =>
             toMutation(await client.ai.parseTradePlanWithAi(payload)),
 
+        // --- Domain MCP Bridge ---
+        getMcpStatus: async () => unwrapAppResult(await client.mcp.getStatus()),
+        updateMcpConfig: async (payload) => toMutation(await client.mcp.updateConfig(payload)),
+        rotateMcpToken: async () => toMutation(await client.mcp.rotateToken()),
+        getMcpAuditLogs: async () => unwrapAppResult(await client.mcp.getAuditLogs()),
+        clearMcpAuditLogs: async () => toMutation(await client.mcp.clearAuditLogs()),
+        onMcpDataChanged: (callback) => client.mcp.onDataChanged(callback),
+        onMcpStatusChanged: (callback) => client.mcp.onStatusChanged(callback),
+
         // --- Domain Logs / Debugging ---
         getLogs: async (limit) => toMutation(await client.system.getLogs(limit)),
         clearLogs: async () => toMutation(await client.system.clearLogs()),
