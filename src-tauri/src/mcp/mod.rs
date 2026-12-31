@@ -3,6 +3,7 @@ pub mod config;
 pub mod core;
 pub mod http_server;
 pub mod privacy;
+pub mod relay_client;
 pub mod tools;
 
 use audit::{McpAuditEntry, McpAuditLog};
@@ -11,11 +12,14 @@ use config::{
     save_config, McpLocalConfig,
 };
 use http_server::{start_local_server, LocalServerHandle, McpToolBackend};
+use relay_client::{start_relay_client, RelayClientParams, StatusCallback};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -66,9 +70,11 @@ pub struct McpRuntimeState {
     auth_token: Arc<RwLock<String>>,
     audit: Arc<Mutex<McpAuditLog>>,
     local_server: Mutex<Option<LocalServerHandle>>,
-    /// Hook status & kanal shutdown untuk `relay_client` (Ticket 4).
+    /// Hook status, kanal shutdown, dan generasi task untuk `relay_client`.
     pub relay_state: Arc<RwLock<RelayState>>,
     pub relay_shutdown: Mutex<Option<oneshot::Sender<()>>>,
+    relay_task: Mutex<Option<JoinHandle<()>>>,
+    relay_generation: Arc<AtomicU64>,
     last_error: Arc<RwLock<Option<String>>>,
     app_handle: Mutex<Option<AppHandle>>,
 }
@@ -104,6 +110,8 @@ impl McpRuntimeState {
             local_server: Mutex::new(None),
             relay_state: Arc::new(RwLock::new(RelayState::Disconnected)),
             relay_shutdown: Mutex::new(None),
+            relay_task: Mutex::new(None),
+            relay_generation: Arc::new(AtomicU64::new(0)),
             last_error: Arc::new(RwLock::new(startup_err)),
             app_handle: Mutex::new(None),
         }
@@ -204,40 +212,132 @@ impl McpRuntimeState {
         Ok(())
     }
 
-    /// Menyalakan server HTTP lokal saat startup bila `local_enabled == true`.
-    pub async fn start_local_if_enabled(&self) {
-        let (enabled, port) = self
-            .config
-            .read()
-            .map(|c| (c.local_enabled, c.port))
-            .unwrap_or((false, config::DEFAULT_MCP_PORT));
-        if !enabled {
-            return;
-        }
-        match self.start_local_server_with_port(port).await {
-            Ok(()) => {
-                self.set_last_error(None);
-                log::info!("[mcp:http] Server lokal aktif di 127.0.0.1:{}/mcp", port);
+    fn make_relay_status_callback(&self) -> StatusCallback {
+        let app_opt = self.current_app_handle();
+        Arc::new(move || {
+            if let Some(app) = app_opt.as_ref() {
+                if let Some(state) = app.try_state::<McpRuntimeState>() {
+                    state.emit_status_changed();
+                }
             }
-            Err(e) => {
-                self.set_last_error(Some(e.clone()));
-                log::warn!("[mcp:http] Gagal menyalakan server lokal: {}", e);
-            }
-        }
-        self.emit_status_changed();
+        })
     }
 
-    /// Memperbarui konfigurasi MCP lokal dan menerapkan perubahan lifecycle server.
+    fn stop_relay_signal_only(&self) -> Option<JoinHandle<()>> {
+        self.relay_generation.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut tx_guard) = self.relay_shutdown.lock() {
+            if let Some(tx) = tx_guard.take() {
+                let _ = tx.send(());
+            }
+        }
+        self.relay_task.lock().ok().and_then(|mut g| g.take())
+    }
+
+    async fn stop_relay_and_wait(&self) {
+        if let Some(task) = self.stop_relay_signal_only() {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(3), task).await;
+        }
+        if let Ok(mut state) = self.relay_state.write() {
+            *state = RelayState::Disconnected;
+        }
+    }
+
+    fn start_relay_with_config(&self, effective_relay_url: String, relay_id: String) {
+        let Some(app_handle) = self.current_app_handle() else {
+            log::warn!("[mcp:relay] AppHandle belum tersedia untuk menyalakan relay client.");
+            return;
+        };
+        let my_generation = self.relay_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let params = RelayClientParams {
+            effective_relay_url,
+            relay_id,
+            config: self.config.clone(),
+            auth_token: self.auth_token.clone(),
+            audit: self.audit.clone(),
+            backend: McpToolBackend::Tauri(app_handle),
+            relay_state: self.relay_state.clone(),
+            last_error: self.last_error.clone(),
+            generation: self.relay_generation.clone(),
+            my_generation,
+            on_status_change: self.make_relay_status_callback(),
+        };
+        let handle = start_relay_client(params);
+        if let Ok(mut tx_guard) = self.relay_shutdown.lock() {
+            *tx_guard = handle.shutdown_tx;
+        }
+        if let Ok(mut task_guard) = self.relay_task.lock() {
+            *task_guard = handle.task;
+        }
+    }
+
+    /// Menyalakan server HTTP lokal dan/atau client WebSocket relay sesuai konfigurasi.
+    pub async fn start_services_if_enabled(&self) {
+        let (local_enabled, port, remote_enabled, effective_relay_url, relay_id) = self
+            .config
+            .read()
+            .map(|c| {
+                (
+                    c.local_enabled,
+                    c.port,
+                    c.remote_enabled,
+                    c.effective_relay_url(),
+                    c.relay_id.clone(),
+                )
+            })
+            .unwrap_or_else(|_| {
+                (
+                    false,
+                    config::DEFAULT_MCP_PORT,
+                    false,
+                    config::DEFAULT_RELAY_URL.to_string(),
+                    String::new(),
+                )
+            });
+
+        if local_enabled {
+            match self.start_local_server_with_port(port).await {
+                Ok(()) => {
+                    self.set_last_error(None);
+                    log::info!("[mcp:http] Server lokal aktif di 127.0.0.1:{}/mcp", port);
+                }
+                Err(e) => {
+                    self.set_last_error(Some(e.clone()));
+                    log::warn!("[mcp:http] Gagal menyalakan server lokal: {}", e);
+                }
+            }
+        }
+
+        if remote_enabled {
+            self.start_relay_with_config(effective_relay_url, relay_id);
+        }
+
+        if local_enabled || remote_enabled {
+            self.emit_status_changed();
+        }
+    }
+
+    /// Alias kompatibilitas untuk startup: menyalakan layanan lokal dan relay bila aktif.
+    pub async fn start_local_if_enabled(&self) {
+        self.start_services_if_enabled().await;
+    }
+
+    /// Memperbarui konfigurasi MCP lokal dan menerapkan perubahan lifecycle server & relay.
     pub async fn apply_config_update(
         &self,
         payload: UpdateMcpConfigPayload,
     ) -> Result<McpStatus, String> {
-        let (mut next_cfg, prev_enabled, prev_port) = {
+        let (mut next_cfg, prev_enabled, prev_port, prev_remote_enabled, prev_relay_url) = {
             let guard = self
                 .config
                 .read()
                 .map_err(|e| format!("Gagal membaca konfigurasi MCP: {}", e))?;
-            (guard.clone(), guard.local_enabled, guard.port)
+            (
+                guard.clone(),
+                guard.local_enabled,
+                guard.port,
+                guard.remote_enabled,
+                guard.effective_relay_url(),
+            )
         };
 
         if let Some(local_enabled) = payload.local_enabled {
@@ -278,6 +378,10 @@ impl McpRuntimeState {
             self.set_last_error(None);
         }
 
+        let next_relay_url = next_cfg.effective_relay_url();
+        let next_remote_enabled = next_cfg.remote_enabled;
+        let next_relay_id = next_cfg.relay_id.clone();
+
         save_config(&self.data_dir, &next_cfg)?;
         {
             let mut guard = self
@@ -287,7 +391,14 @@ impl McpRuntimeState {
             *guard = next_cfg;
         }
 
-        // TODO(Ticket 4): Sinkronisasi lifecycle relay_client berdasarkan `remote_enabled`.
+        let relay_url_changed = prev_relay_url != next_relay_url;
+        if !next_remote_enabled && prev_remote_enabled {
+            self.stop_relay_and_wait().await;
+        } else if next_remote_enabled && (!prev_remote_enabled || relay_url_changed) {
+            self.stop_relay_and_wait().await;
+            self.start_relay_with_config(next_relay_url, next_relay_id);
+        }
+
         self.emit_status_changed();
         Ok(self.get_status())
     }
@@ -301,6 +412,18 @@ impl McpRuntimeState {
                 .map_err(|e| format!("Gagal memperbarui token MCP di memori: {}", e))?;
             *guard = new_token;
         }
+
+        let (remote_enabled, effective_relay_url, relay_id) = self
+            .config
+            .read()
+            .map(|c| (c.remote_enabled, c.effective_relay_url(), c.relay_id.clone()))
+            .unwrap_or_else(|_| (false, config::DEFAULT_RELAY_URL.to_string(), String::new()));
+
+        if remote_enabled {
+            let _ = self.stop_relay_signal_only();
+            self.start_relay_with_config(effective_relay_url, relay_id);
+        }
+
         self.emit_status_changed();
         Ok(self.get_status())
     }
@@ -324,11 +447,7 @@ impl McpRuntimeState {
                 handle.shutdown();
             }
         }
-        if let Ok(mut relay_tx) = self.relay_shutdown.lock() {
-            if let Some(tx) = relay_tx.take() {
-                let _ = tx.send(());
-            }
-        }
+        let _ = self.stop_relay_signal_only();
         if let Ok(mut state) = self.relay_state.write() {
             *state = RelayState::Disconnected;
         }
