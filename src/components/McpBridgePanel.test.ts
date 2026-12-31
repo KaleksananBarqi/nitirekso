@@ -37,6 +37,10 @@ describe('McpBridgePanel helpers & snippets', () => {
             ok: true,
             url: 'https://relay.contoh.dev'
         })
+        expect(validateCustomRelayUrl('https://mcp-relay.example.com')).toEqual({
+            ok: true,
+            url: 'https://mcp-relay.example.com'
+        })
         expect(validateCustomRelayUrl('http://127.0.0.1:8787/')).toEqual({
             ok: true,
             url: 'http://127.0.0.1:8787'
@@ -45,7 +49,15 @@ describe('McpBridgePanel helpers & snippets', () => {
             ok: true,
             url: 'http://localhost:8787'
         })
+        expect(validateCustomRelayUrl('http://[::1]:8787')).toEqual({
+            ok: true,
+            url: 'http://[::1]:8787'
+        })
+        expect(validateCustomRelayUrl('http://localhost.evil.com')).toEqual({ ok: false })
+        expect(validateCustomRelayUrl('http://127.0.0.1.evil.com')).toEqual({ ok: false })
+        expect(validateCustomRelayUrl('http://example.com')).toEqual({ ok: false })
         expect(validateCustomRelayUrl('http://evil.example')).toEqual({ ok: false })
+        expect(validateCustomRelayUrl('http://localhost@evil.com')).toEqual({ ok: false })
         expect(validateCustomRelayUrl('ftp://relay.contoh.dev')).toEqual({ ok: false })
     })
 

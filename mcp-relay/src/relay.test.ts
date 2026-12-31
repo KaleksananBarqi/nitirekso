@@ -392,6 +392,72 @@ describe("nitirekso-mcp-relay", () => {
     expect(harness.totalStoragePutCalls()).toBe(0);
   });
 
+  it("GET /connect/:relayId menolak pengambilalihan dengan tokenHash berbeda (401) tanpa menutup socket aktif", async () => {
+    const harness = createHarness();
+    const token = "legitimate-desktop-token";
+    const tokenHash = await sha256Hex(token);
+    const attackerHash = await sha256Hex("attacker-token");
+
+    const firstRes = await worker.fetch(
+      new Request("https://relay.example.com/connect/relay-guard", {
+        headers: {
+          Upgrade: "websocket",
+          "X-Nitirekso-Token-Hash": tokenHash,
+        },
+      }),
+      harness.env,
+    );
+    expect(firstRes.status).toBe(101);
+    const originalSocket = getClientSocket(firstRes);
+
+    originalSocket.onMessage = (raw) => {
+      if (typeof raw !== "string") return;
+      const frame = JSON.parse(raw) as { type: string; correlationId: string };
+      if (frame.type === "mcp_request") {
+        originalSocket.send(
+          JSON.stringify({
+            type: "mcp_response",
+            correlationId: frame.correlationId,
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ jsonrpc: "2.0", id: 7, result: { ok: true } }),
+          }),
+        );
+      }
+    };
+
+    // Percobaan takeover dengan tokenHash valid tetapi berbeda wajib ditolak 401.
+    const hijackRes = await worker.fetch(
+      new Request("https://relay.example.com/connect/relay-guard", {
+        headers: {
+          Upgrade: "websocket",
+          "X-Nitirekso-Token-Hash": attackerHash,
+        },
+      }),
+      harness.env,
+    );
+    expect(hijackRes.status).toBe(401);
+    expect(originalSocket.closed).toBe(false);
+    expect(originalSocket.closes).toHaveLength(0);
+    expect(harness.getState("relay-guard")?.getWebSockets()).toHaveLength(1);
+
+    // Socket asli tetap mampu melayani request MCP.
+    const mcpRes = await worker.fetch(
+      new Request("https://relay.example.com/r/relay-guard/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "ping" }),
+      }),
+      harness.env,
+    );
+    expect(mcpRes.status).toBe(200);
+    expect(await mcpRes.json()).toEqual({ jsonrpc: "2.0", id: 7, result: { ok: true } });
+    expect(harness.totalStoragePutCalls()).toBe(0);
+  });
+
   it("POST /r/:relayId/mcp mengembalikan 200 dengan balasan JSON-RPC dari desktop", async () => {
     const harness = createHarness();
     const token = "nitirekso-test-bearer-token";

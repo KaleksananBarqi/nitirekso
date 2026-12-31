@@ -12,14 +12,22 @@ use config::{
     save_config, McpLocalConfig,
 };
 use http_server::{start_local_server, LocalServerHandle, McpToolBackend};
-use relay_client::{start_relay_client, RelayClientParams, StatusCallback};
+use relay_client::{start_relay_client, RelayClientHandle, RelayClientParams, StatusCallback};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+
+/// Deserializer untuk field JSON opsional yang membedakan field hilang (`None`), `null` (`Some(None)`), dan string (`Some(Some(val))`).
+pub(crate) fn deserialize_double_option<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<String>::deserialize(deserializer)?))
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -58,6 +66,7 @@ pub struct UpdateMcpConfigPayload {
     pub local_enabled: Option<bool>,
     pub port: Option<u16>,
     pub remote_enabled: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
     pub custom_relay_url: Option<Option<String>>,
     pub mask_usd: Option<bool>,
     pub allow_write: Option<bool>,
@@ -70,10 +79,9 @@ pub struct McpRuntimeState {
     auth_token: Arc<RwLock<String>>,
     audit: Arc<Mutex<McpAuditLog>>,
     local_server: Mutex<Option<LocalServerHandle>>,
-    /// Hook status, kanal shutdown, dan generasi task untuk `relay_client`.
+    /// Hook status, handle lifecycle, dan generasi task untuk `relay_client`.
     pub relay_state: Arc<RwLock<RelayState>>,
-    pub relay_shutdown: Mutex<Option<oneshot::Sender<()>>>,
-    relay_task: Mutex<Option<JoinHandle<()>>>,
+    relay_handle: Mutex<Option<RelayClientHandle>>,
     relay_generation: Arc<AtomicU64>,
     last_error: Arc<RwLock<Option<String>>>,
     app_handle: Mutex<Option<AppHandle>>,
@@ -109,8 +117,7 @@ impl McpRuntimeState {
             audit: Arc::new(Mutex::new(McpAuditLog::new())),
             local_server: Mutex::new(None),
             relay_state: Arc::new(RwLock::new(RelayState::Disconnected)),
-            relay_shutdown: Mutex::new(None),
-            relay_task: Mutex::new(None),
+            relay_handle: Mutex::new(None),
             relay_generation: Arc::new(AtomicU64::new(0)),
             last_error: Arc::new(RwLock::new(startup_err)),
             app_handle: Mutex::new(None),
@@ -223,22 +230,26 @@ impl McpRuntimeState {
         })
     }
 
-    fn stop_relay_signal_only(&self) -> Option<JoinHandle<()>> {
-        self.relay_generation.fetch_add(1, Ordering::SeqCst);
-        if let Ok(mut tx_guard) = self.relay_shutdown.lock() {
-            if let Some(tx) = tx_guard.take() {
-                let _ = tx.send(());
-            }
-        }
-        self.relay_task.lock().ok().and_then(|mut g| g.take())
+    fn stop_relay_signal_only(&self) -> (u64, Option<RelayClientHandle>) {
+        let next_gen = self.relay_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let handle = self.relay_handle.lock().ok().and_then(|mut g| {
+            let mut h = g.take()?;
+            h.signal_shutdown();
+            Some(h)
+        });
+        (next_gen, handle)
     }
 
     async fn stop_relay_and_wait(&self) {
-        if let Some(task) = self.stop_relay_signal_only() {
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(3), task).await;
+        let (stop_gen, handle_opt) = self.stop_relay_signal_only();
+        if let Some(mut handle) = handle_opt {
+            handle.shutdown_and_wait().await;
         }
-        if let Ok(mut state) = self.relay_state.write() {
-            *state = RelayState::Disconnected;
+        // Jangan menimpa status bila koneksi baru sudah dimulai selama proses menunggu.
+        if self.relay_generation.load(Ordering::SeqCst) == stop_gen {
+            if let Ok(mut state) = self.relay_state.write() {
+                *state = RelayState::Disconnected;
+            }
         }
     }
 
@@ -262,11 +273,10 @@ impl McpRuntimeState {
             on_status_change: self.make_relay_status_callback(),
         };
         let handle = start_relay_client(params);
-        if let Ok(mut tx_guard) = self.relay_shutdown.lock() {
-            *tx_guard = handle.shutdown_tx;
-        }
-        if let Ok(mut task_guard) = self.relay_task.lock() {
-            *task_guard = handle.task;
+        if let Ok(mut guard) = self.relay_handle.lock() {
+            if let Some(mut prev) = guard.replace(handle) {
+                prev.signal_shutdown();
+            }
         }
     }
 
@@ -403,7 +413,7 @@ impl McpRuntimeState {
         Ok(self.get_status())
     }
 
-    pub fn rotate_token(&self) -> Result<McpStatus, String> {
+    pub async fn rotate_token(&self) -> Result<McpStatus, String> {
         let new_token = rotate_token_on_disk(&self.data_dir)?;
         {
             let mut guard = self
@@ -420,7 +430,8 @@ impl McpRuntimeState {
             .unwrap_or_else(|_| (false, config::DEFAULT_RELAY_URL.to_string(), String::new()));
 
         if remote_enabled {
-            let _ = self.stop_relay_signal_only();
+            // Tunggu koneksi WebSocket lama tertutup penuh agar DO tidak menolak tokenHash baru dengan 401.
+            self.stop_relay_and_wait().await;
             self.start_relay_with_config(effective_relay_url, relay_id);
         }
 
@@ -451,5 +462,27 @@ impl McpRuntimeState {
         if let Ok(mut state) = self.relay_state.write() {
             *state = RelayState::Disconnected;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_update_mcp_config_payload_double_option_deserialization() {
+        let omitted: UpdateMcpConfigPayload = serde_json::from_str(r#"{}"#).unwrap();
+        assert_eq!(omitted.custom_relay_url, None);
+
+        let explicit_null: UpdateMcpConfigPayload =
+            serde_json::from_str(r#"{"customRelayUrl": null}"#).unwrap();
+        assert_eq!(explicit_null.custom_relay_url, Some(None));
+
+        let explicit_value: UpdateMcpConfigPayload =
+            serde_json::from_str(r#"{"customRelayUrl": "https://x.dev"}"#).unwrap();
+        assert_eq!(
+            explicit_value.custom_relay_url,
+            Some(Some("https://x.dev".to_string()))
+        );
     }
 }

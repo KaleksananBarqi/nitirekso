@@ -46,7 +46,7 @@ export function validateMcpPort(
 
 /**
  * Validasi URL relay kustom: kosong mengembalikan null (pakai default).
- * Hanya menerima https:// atau loopback lokal http://127.0.0.1 / http://localhost.
+ * Hanya menerima https:// atau loopback lokal http://127.0.0.1, http://localhost, atau http://[::1].
  */
 export function validateCustomRelayUrl(
     raw: string
@@ -55,14 +55,25 @@ export function validateCustomRelayUrl(
     if (trimmed === '') {
         return { ok: true, url: null }
     }
-    const lower = trimmed.toLowerCase()
-    const isHttps = lower.startsWith('https://')
-    const isLocalHttp =
-        lower.startsWith('http://127.0.0.1') || lower.startsWith('http://localhost')
-    if (!isHttps && !isLocalHttp) {
+    let parsed: URL
+    try {
+        parsed = new URL(trimmed)
+    } catch {
         return { ok: false }
     }
-    return { ok: true, url: trimmed }
+    const hostname = parsed.hostname.toLowerCase()
+    if (!hostname) {
+        return { ok: false }
+    }
+    if (parsed.protocol === 'https:') {
+        return { ok: true, url: trimmed }
+    }
+    const isLoopback =
+        hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]'
+    if (parsed.protocol === 'http:' && isLoopback) {
+        return { ok: true, url: trimmed }
+    }
+    return { ok: false }
 }
 
 /** Menghasilkan snippet JSON Streamable HTTP lokal memakai endpoint dan token aktif. */
