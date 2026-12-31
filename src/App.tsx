@@ -104,6 +104,11 @@ export default function App(): React.JSX.Element {
             void hydrateAllSettings()
         })
 
+        // Dengarkan mutasi jurnal atau review dari tool tulis MCP Bridge
+        const unlistenMcpData = window.api.onMcpDataChanged?.(() => {
+            void reload()
+        })
+
         // Pull ringan saat jendela kembali aktif / aplikasi mobile kembali ke foreground (throttled minimal 5 detik)
         let lastFocusSyncAt = 0
         const triggerForegroundDeviceSync = () => {
@@ -179,6 +184,7 @@ export default function App(): React.JSX.Element {
         return () => {
             isMounted = false
             if (unlistenDeviceSync) unlistenDeviceSync()
+            if (unlistenMcpData) unlistenMcpData()
             window.clearTimeout(initialUpdateTimer)
             window.clearInterval(periodicUpdateTimer)
             window.removeEventListener('error', handleGlobalError)

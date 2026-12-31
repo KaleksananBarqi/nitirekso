@@ -381,6 +381,142 @@ describe('InMemoryMockAdapter', () => {
                 expect(logsAfterClear.data.length).toBe(0)
             }
         })
+
+        it('menguji lifecycle MCP Bridge, validasi, rotasi token, event, dan audit log', async () => {
+            // 1. Default status cocok dengan backend Rust
+            const statusRes = await mock.mcp.getStatus()
+            expect(statusRes.ok).toBe(true)
+            if (!statusRes.ok) return
+            expect(statusRes.data.supported).toBe(true)
+            expect(statusRes.data.localEnabled).toBe(false)
+            expect(statusRes.data.localRunning).toBe(false)
+            expect(statusRes.data.port).toBe(47850)
+            expect(statusRes.data.localEndpoint).toBe('http://127.0.0.1:47850/mcp')
+            expect(statusRes.data.remoteEnabled).toBe(false)
+            expect(statusRes.data.relayState).toBe('disconnected')
+            expect(statusRes.data.relayUrl).toBe('')
+            expect(statusRes.data.customRelayUrl).toBeNull()
+            expect(statusRes.data.effectiveRelayUrl).toBe('')
+            expect(statusRes.data.remoteEndpoint).toBe('')
+            expect(statusRes.data.maskUsd).toBe(true)
+            expect(statusRes.data.allowWrite).toBe(false)
+            expect(statusRes.data.authToken.length).toBe(64)
+            const initialToken = statusRes.data.authToken
+
+            // 2. Event status & data changed
+            const statusEvents: boolean[] = []
+            const dataEvents: number[] = []
+            const unlistenStatus = mock.mcp.onStatusChanged((s) => {
+                statusEvents.push(s.localRunning)
+            })
+            const unlistenData = mock.mcp.onDataChanged(() => {
+                dataEvents.push(1)
+            })
+
+            // 3. Validasi port < 1024 ditolak
+            const badPort = await mock.mcp.updateConfig({ port: 80 })
+            expect(badPort.ok).toBe(false)
+            if (!badPort.ok) {
+                expect(badPort.error.code).toBe('MCP_CONFIG_UPDATE_FAILED')
+            }
+
+            // 4. Validasi URL relay non-https ditolak & remoteEnabled tanpa URL ditolak
+            const badRelay = await mock.mcp.updateConfig({ customRelayUrl: 'http://evil.example' })
+            expect(badRelay.ok).toBe(false)
+            const remoteWithoutUrl = await mock.mcp.updateConfig({ remoteEnabled: true })
+            expect(remoteWithoutUrl.ok).toBe(false)
+
+            // 5. Update config valid (local + port + remote + custom relay + privacy + write)
+            const updated = await mock.mcp.updateConfig({
+                localEnabled: true,
+                port: 48000,
+                remoteEnabled: true,
+                customRelayUrl: 'https://relay.contoh.dev/',
+                maskUsd: false,
+                allowWrite: true,
+            })
+            expect(updated.ok).toBe(true)
+            if (!updated.ok) return
+            expect(updated.data.localRunning).toBe(true)
+            expect(updated.data.port).toBe(48000)
+            expect(updated.data.localEndpoint).toBe('http://127.0.0.1:48000/mcp')
+            expect(updated.data.remoteEnabled).toBe(true)
+            expect(updated.data.relayState).toBe('connected')
+            expect(updated.data.customRelayUrl).toBe('https://relay.contoh.dev')
+            expect(updated.data.effectiveRelayUrl).toBe('https://relay.contoh.dev')
+            expect(updated.data.remoteEndpoint).toBe(
+                `https://relay.contoh.dev/r/${updated.data.relayId}/mcp`
+            )
+            expect(updated.data.maskUsd).toBe(false)
+            expect(updated.data.allowWrite).toBe(true)
+            expect(statusEvents).toEqual([true])
+
+            // 6. Hapus URL relay otomatis mematikan Remote MCP (BYO Cloudflare)
+            const resetRelay = await mock.mcp.updateConfig({ customRelayUrl: null })
+            expect(resetRelay.ok).toBe(true)
+            if (resetRelay.ok) {
+                expect(resetRelay.data.customRelayUrl).toBeNull()
+                expect(resetRelay.data.effectiveRelayUrl).toBe('')
+                expect(resetRelay.data.remoteEndpoint).toBe('')
+                expect(resetRelay.data.remoteEnabled).toBe(false)
+            }
+
+            // 7. Rotate token menghasilkan token baru berbeda
+            const rotated = await mock.mcp.rotateToken()
+            expect(rotated.ok).toBe(true)
+            if (rotated.ok) {
+                expect(rotated.data.authToken.length).toBe(64)
+                expect(rotated.data.authToken).not.toBe(initialToken)
+            }
+
+            // 8. Emit data changed
+            mock.emitMcpDataChanged()
+            expect(dataEvents.length).toBe(1)
+
+            unlistenStatus()
+            unlistenData()
+            mock.emitMcpDataChanged()
+            expect(dataEvents.length).toBe(1)
+
+            // 9. Audit log list & clear
+            const emptyLogs = await mock.mcp.getAuditLogs()
+            expect(emptyLogs.ok).toBe(true)
+            if (emptyLogs.ok) expect(emptyLogs.data).toEqual([])
+
+            mock.pushMcpAuditLog({
+                timestampMs: 1_700_000_000_000,
+                source: 'local',
+                toolName: 'list_trades',
+                status: 'ok',
+                durationMs: 12,
+                summary: 'limit=50 offset=0 count=10',
+            })
+            const filledLogs = await mock.mcp.getAuditLogs()
+            expect(filledLogs.ok).toBe(true)
+            if (filledLogs.ok) {
+                expect(filledLogs.data.length).toBe(1)
+                expect(filledLogs.data[0]?.toolName).toBe('list_trades')
+            }
+
+            const cleared = await mock.mcp.clearAuditLogs()
+            expect(cleared.ok).toBe(true)
+            const afterClear = await mock.mcp.getAuditLogs()
+            expect(afterClear.ok).toBe(true)
+            if (afterClear.ok) expect(afterClear.data).toEqual([])
+
+            // 10. Deploy Cloudflare relay otomatis (mock)
+            const badDeploy = await mock.mcp.deployCloudflareRelay('   ')
+            expect(badDeploy.ok).toBe(false)
+            const okDeploy = await mock.mcp.deployCloudflareRelay('cf-test-token')
+            expect(okDeploy.ok).toBe(true)
+            if (okDeploy.ok) {
+                expect(okDeploy.data.relayUrl).toBe(
+                    'https://nitirekso-mcp-relay.mock-trader.workers.dev'
+                )
+                expect(okDeploy.data.status.remoteEnabled).toBe(true)
+                expect(okDeploy.data.status.relayState).toBe('connected')
+            }
+        })
     })
 })
 
@@ -537,6 +673,76 @@ describe('NativeTauriAdapter & Error Normalization', () => {
             expect(saveFail.error.message).toBe('Akses disk ditolak')
         }
     })
+
+    it('memanggil seluruh command MCP Tauri dengan nama dan argumen payload yang tepat', async () => {
+        const adapter = new NativeTauriAdapter()
+        const { invoke } = await import('@tauri-apps/api/core')
+        const invokeMock = vi.mocked(invoke)
+        invokeMock.mockClear()
+
+        const sampleStatus = {
+            supported: true,
+            localEnabled: true,
+            localRunning: true,
+            port: 47850,
+            localEndpoint: 'http://127.0.0.1:47850/mcp',
+            remoteEnabled: false,
+            relayState: 'disconnected' as const,
+            relayUrl: '',
+            customRelayUrl: null,
+            effectiveRelayUrl: '',
+            relayId: 'relay-1',
+            remoteEndpoint: '',
+            maskUsd: true,
+            allowWrite: false,
+            authToken: 'a'.repeat(64),
+            lastError: null,
+        }
+
+        invokeMock.mockResolvedValueOnce(sampleStatus)
+        const sRes = await adapter.mcp.getStatus()
+        expect(invokeMock).toHaveBeenLastCalledWith('get_mcp_status', undefined)
+        expect(sRes.ok).toBe(true)
+
+        invokeMock.mockResolvedValueOnce({ ok: true, data: sampleStatus })
+        const uRes = await adapter.mcp.updateConfig({ localEnabled: true, port: 47850 })
+        expect(invokeMock).toHaveBeenLastCalledWith('update_mcp_config', {
+            payload: { localEnabled: true, port: 47850 },
+        })
+        expect(uRes.ok).toBe(true)
+
+        invokeMock.mockResolvedValueOnce({ ok: true, data: sampleStatus })
+        const rRes = await adapter.mcp.rotateToken()
+        expect(invokeMock).toHaveBeenLastCalledWith('rotate_mcp_token', undefined)
+        expect(rRes.ok).toBe(true)
+
+        invokeMock.mockResolvedValueOnce([])
+        const lRes = await adapter.mcp.getAuditLogs()
+        expect(invokeMock).toHaveBeenLastCalledWith('get_mcp_audit_logs', undefined)
+        expect(lRes.ok).toBe(true)
+
+        invokeMock.mockResolvedValueOnce({ ok: true })
+        const cRes = await adapter.mcp.clearAuditLogs()
+        expect(invokeMock).toHaveBeenLastCalledWith('clear_mcp_audit_logs', undefined)
+        expect(cRes.ok).toBe(true)
+
+        invokeMock.mockResolvedValueOnce({
+            ok: true,
+            data: {
+                relayUrl: 'https://nitirekso-mcp-relay.user.workers.dev',
+                accountId: 'acc-1',
+                subdomain: 'user',
+                updatedExisting: false,
+                healthVerified: true,
+                status: sampleStatus,
+            },
+        })
+        const dRes = await adapter.mcp.deployCloudflareRelay('cf-tok-123')
+        expect(invokeMock).toHaveBeenLastCalledWith('deploy_mcp_cloudflare_relay', {
+            apiToken: 'cf-tok-123',
+        })
+        expect(dRes.ok).toBe(true)
+    })
 })
 
 describe('Backwards Compatibility Bridge (createTauriApi)', () => {
@@ -640,5 +846,21 @@ describe('Backwards Compatibility Bridge (createTauriApi)', () => {
         expect(resetRes.ok).toBe(true)
         const afterReset = await api.getMediaExportFolder!()
         expect(afterReset.path).toBeNull()
+
+        // 8. Operasi MCP Bridge pada window.api
+        const mcpStatus = await api.getMcpStatus()
+        expect(mcpStatus.port).toBe(47850)
+        expect(mcpStatus.maskUsd).toBe(true)
+        expect(mcpStatus.allowWrite).toBe(false)
+        const mcpUpdate = await api.updateMcpConfig({ localEnabled: true, port: 47999 })
+        expect(mcpUpdate.ok).toBe(true)
+        expect(mcpUpdate.data?.port).toBe(47999)
+        const mcpRotate = await api.rotateMcpToken()
+        expect(mcpRotate.ok).toBe(true)
+        expect(mcpRotate.data?.authToken).not.toBe(mcpStatus.authToken)
+        const mcpLogs = await api.getMcpAuditLogs()
+        expect(mcpLogs).toEqual([])
+        const mcpClear = await api.clearMcpAuditLogs()
+        expect(mcpClear.ok).toBe(true)
     })
 })

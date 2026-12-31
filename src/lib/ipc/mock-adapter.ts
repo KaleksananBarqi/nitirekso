@@ -20,6 +20,7 @@ import type {
     BackupStatusPayload,
     BtcKlinePoint,
     ChecklistItem,
+    CloudflareDeployResult,
     CreateReviewDocumentPayload,
     CredentialSavePayload,
     CredentialStatusPayload,
@@ -37,6 +38,8 @@ import type {
     MediaExportFolderInfo,
     MediaSaveMode,
     MediaUploadPayload,
+    McpAuditEntry,
+    McpStatus,
     ParseTradePlanRequest,
     ReleaseMetadataResult,
     ReviewDocument,
@@ -54,6 +57,7 @@ import type {
     TradeMeta,
     TradeSavePayload,
     UpdateDownloadProgress,
+    UpdateMcpConfigPayload,
     UpdateReviewDocumentPayload,
 } from '@shared/ipc-contract'
 import {
@@ -73,6 +77,7 @@ import {
     type BackupClient,
     type DeviceSyncClient,
     type IpcClient,
+    type McpClient,
     type MediaClient,
     type ReviewsClient,
     type SettingsClient,
@@ -90,6 +95,38 @@ export interface InMemoryMockState {
     aiConfig?: AiConfigStatus
     backupStatus?: BackupStatusPayload
     logs?: LogEntry[]
+}
+
+const DEFAULT_MOCK_RELAY_URL = ''
+
+function createMockMcpToken(): string {
+    let hex = ''
+    for (let i = 0; i < 64; i++) {
+        hex += Math.floor(Math.random() * 16).toString(16)
+    }
+    return hex
+}
+
+function createDefaultMockMcpStatus(): McpStatus {
+    const relayId = 'mock-relay-0000-4000-8000-000000000001'
+    return {
+        supported: true,
+        localEnabled: false,
+        localRunning: false,
+        port: 47850,
+        localEndpoint: 'http://127.0.0.1:47850/mcp',
+        remoteEnabled: false,
+        relayState: 'disconnected',
+        relayUrl: DEFAULT_MOCK_RELAY_URL,
+        customRelayUrl: null,
+        effectiveRelayUrl: DEFAULT_MOCK_RELAY_URL,
+        relayId,
+        remoteEndpoint: '',
+        maskUsd: true,
+        allowWrite: false,
+        authToken: createMockMcpToken(),
+        lastError: null,
+    }
 }
 
 export class InMemoryMockAdapter implements IpcClient {
@@ -121,6 +158,10 @@ export class InMemoryMockAdapter implements IpcClient {
     }
     private mediaAssetsState: Map<string, { info: MediaAssetInfo; dataUrl: string }> = new Map()
     private deviceSyncListeners: Set<() => void> = new Set()
+    private mcpStatusState: McpStatus = createDefaultMockMcpStatus()
+    private mcpAuditLogsState: McpAuditEntry[] = []
+    private mcpDataChangedListeners: Set<() => void> = new Set()
+    private mcpStatusChangedListeners: Set<(status: McpStatus) => void> = new Set()
     private logsState: LogEntry[] = []
     private screenshotsState: Map<string, Uint8Array> = new Map()
     private savedVideosState: Map<string, Uint8Array> = new Map()
@@ -201,6 +242,10 @@ export class InMemoryMockAdapter implements IpcClient {
         }
         this.mediaAssetsState.clear()
         this.deviceSyncListeners.clear()
+        this.mcpStatusState = createDefaultMockMcpStatus()
+        this.mcpAuditLogsState = []
+        this.mcpDataChangedListeners.clear()
+        this.mcpStatusChangedListeners.clear()
         this.logsState = []
         this.screenshotsState.clear()
         this.savedVideosState.clear()
@@ -237,6 +282,36 @@ export class InMemoryMockAdapter implements IpcClient {
                 listener(progress)
             } catch (e) {
                 console.error('[InMemoryMockAdapter] Kesalahan listener progres sinkronisasi:', e)
+            }
+        }
+    }
+
+    /** Emulasi penyiaran event perubahan data dari MCP write tool. */
+    public emitMcpDataChanged(): void {
+        for (const listener of this.mcpDataChangedListeners) {
+            try {
+                listener()
+            } catch (e) {
+                console.error('[InMemoryMockAdapter] Kesalahan listener mcp:data-changed:', e)
+            }
+        }
+    }
+
+    /** Helper pengujian untuk menyisipkan entri audit MCP ke ring buffer mock. */
+    public pushMcpAuditLog(entry: McpAuditEntry): void {
+        this.mcpAuditLogsState.unshift(entry)
+        if (this.mcpAuditLogsState.length > 50) {
+            this.mcpAuditLogsState = this.mcpAuditLogsState.slice(0, 50)
+        }
+    }
+
+    private emitMcpStatusChanged(): void {
+        const snapshot = { ...this.mcpStatusState }
+        for (const listener of this.mcpStatusChangedListeners) {
+            try {
+                listener(snapshot)
+            } catch (e) {
+                console.error('[InMemoryMockAdapter] Kesalahan listener mcp:status-changed:', e)
             }
         }
     }
@@ -1098,6 +1173,170 @@ export class InMemoryMockAdapter implements IpcClient {
                 })),
                 warnings: parsed.warnings,
             })
+        },
+    }
+
+    // -----------------------------------------------------------------------
+    // Domain MCP Bridge
+    // -----------------------------------------------------------------------
+
+    public readonly mcp: McpClient = {
+        getStatus: async (): Promise<AppResult<McpStatus>> => {
+            return ok({ ...this.mcpStatusState })
+        },
+
+        updateConfig: async (payload: UpdateMcpConfigPayload): Promise<AppResult<McpStatus>> => {
+            const next = { ...this.mcpStatusState }
+
+            if (payload.port !== undefined) {
+                if (!Number.isInteger(payload.port) || payload.port < 1024 || payload.port > 65535) {
+                    return err(
+                        createAppError(
+                            'MCP_CONFIG_UPDATE_FAILED',
+                            'Port MCP lokal harus antara 1024 dan 65535.'
+                        )
+                    )
+                }
+                next.port = payload.port
+            }
+
+            if (payload.localEnabled !== undefined) {
+                next.localEnabled = payload.localEnabled
+            }
+            next.localRunning = next.localEnabled
+            next.localEndpoint = `http://127.0.0.1:${next.port}/mcp`
+
+            if (payload.customRelayUrl !== undefined) {
+                if (payload.customRelayUrl === null || payload.customRelayUrl.trim() === '') {
+                    next.customRelayUrl = null
+                    if (next.relayUrl.trim() === '') {
+                        next.remoteEnabled = false
+                        next.relayState = 'disconnected'
+                    }
+                } else {
+                    const trimmed = payload.customRelayUrl.trim().replace(/\/+$/, '')
+                    let valid = false
+                    try {
+                        const parsed = new URL(trimmed)
+                        const host = parsed.hostname.toLowerCase()
+                        valid =
+                            parsed.protocol === 'https:' ||
+                            (parsed.protocol === 'http:' &&
+                                (host === '127.0.0.1' || host === 'localhost' || host === '[::1]'))
+                    } catch {
+                        valid = false
+                    }
+                    if (!valid) {
+                        return err(
+                            createAppError(
+                                'MCP_CONFIG_UPDATE_FAILED',
+                                'URL Relay Cloudflare wajib memakai https:// (atau http://127.0.0.1/localhost untuk pengembangan lokal).'
+                            )
+                        )
+                    }
+                    next.customRelayUrl = trimmed
+                }
+            }
+
+            next.effectiveRelayUrl = next.customRelayUrl ?? next.relayUrl
+            next.remoteEndpoint = next.effectiveRelayUrl
+                ? `${next.effectiveRelayUrl}/r/${next.relayId}/mcp`
+                : ''
+
+            if (payload.remoteEnabled !== undefined) {
+                if (payload.remoteEnabled && next.effectiveRelayUrl.trim() === '') {
+                    return err(
+                        createAppError(
+                            'MCP_CONFIG_UPDATE_FAILED',
+                            'Isi URL Relay Cloudflare milik kamu terlebih dahulu sebelum mengaktifkan Remote MCP.'
+                        )
+                    )
+                }
+                next.remoteEnabled = payload.remoteEnabled
+                next.relayState = payload.remoteEnabled ? 'connected' : 'disconnected'
+            }
+            if (payload.maskUsd !== undefined) {
+                next.maskUsd = payload.maskUsd
+            }
+            if (payload.allowWrite !== undefined) {
+                next.allowWrite = payload.allowWrite
+            }
+            next.lastError = null
+
+            this.mcpStatusState = next
+            this.emitMcpStatusChanged()
+            return ok({ ...this.mcpStatusState })
+        },
+
+        rotateToken: async (): Promise<AppResult<McpStatus>> => {
+            let nextToken = createMockMcpToken()
+            while (nextToken === this.mcpStatusState.authToken) {
+                nextToken = createMockMcpToken()
+            }
+            this.mcpStatusState = {
+                ...this.mcpStatusState,
+                authToken: nextToken,
+            }
+            this.emitMcpStatusChanged()
+            return ok({ ...this.mcpStatusState })
+        },
+
+        getAuditLogs: async (): Promise<AppResult<McpAuditEntry[]>> => {
+            return ok(this.mcpAuditLogsState.map((entry) => ({ ...entry })))
+        },
+
+        clearAuditLogs: async (): Promise<AppResult<void>> => {
+            this.mcpAuditLogsState = []
+            return ok(undefined)
+        },
+
+        deployCloudflareRelay: async (
+            apiToken: string
+        ): Promise<AppResult<CloudflareDeployResult>> => {
+            const trimmed = apiToken.trim()
+            if (!trimmed) {
+                return err(
+                    createAppError(
+                        'MCP_CF_DEPLOY_FAILED',
+                        'API Token Cloudflare tidak boleh kosong.'
+                    )
+                )
+            }
+            const subdomain = 'mock-trader'
+            const relayUrl = `https://nitirekso-mcp-relay.${subdomain}.workers.dev`
+            const nextStatus: McpStatus = {
+                ...this.mcpStatusState,
+                customRelayUrl: relayUrl,
+                effectiveRelayUrl: relayUrl,
+                remoteEndpoint: `${relayUrl}/r/${this.mcpStatusState.relayId}/mcp`,
+                remoteEnabled: true,
+                relayState: 'connected',
+                lastError: null,
+            }
+            this.mcpStatusState = nextStatus
+            this.emitMcpStatusChanged()
+            return ok({
+                relayUrl,
+                accountId: 'mock-account-id',
+                subdomain,
+                updatedExisting: false,
+                healthVerified: true,
+                status: { ...nextStatus },
+            })
+        },
+
+        onDataChanged: (callback: () => void): (() => void) => {
+            this.mcpDataChangedListeners.add(callback)
+            return () => {
+                this.mcpDataChangedListeners.delete(callback)
+            }
+        },
+
+        onStatusChanged: (callback: (status: McpStatus) => void): (() => void) => {
+            this.mcpStatusChangedListeners.add(callback)
+            return () => {
+                this.mcpStatusChangedListeners.delete(callback)
+            }
         },
     }
 

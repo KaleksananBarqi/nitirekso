@@ -9,6 +9,8 @@ pub mod db;
 pub mod exchanges;
 pub mod export;
 pub mod logging;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod mcp;
 pub mod media;
 pub mod models;
 pub mod screenshots;
@@ -19,7 +21,8 @@ pub mod video;
 
 use commands::{
     ai::*, app_utils::*, backup::*, balances::*, credentials::*, export::*, health::*, logging::*,
-    media::*, reviews::*, screenshots::*, settings::*, sync::*, trades::*, vault::*, video::*,
+    mcp::*, media::*, reviews::*, screenshots::*, settings::*, sync::*, trades::*, vault::*,
+    video::*,
 };
 use db::{get_db_path, initialize_db, DbState};
 use std::sync::Mutex;
@@ -91,6 +94,19 @@ pub fn run() {
             });
             app.manage(vault_state);
 
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                let mcp_state = mcp::McpRuntimeState::new(app_paths::get_app_data_dir());
+                mcp_state.set_app_handle(app.handle().clone());
+                app.manage(mcp_state);
+
+                let handle_for_mcp = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = handle_for_mcp.state::<mcp::McpRuntimeState>();
+                    state.start_local_if_enabled().await;
+                });
+            }
+
             log::info!("[db:init] SQLite database terinisialisasi dan siap digunakan");
             Ok(())
         })
@@ -160,8 +176,22 @@ pub fn run() {
             select_media_export_folder,
             reset_media_export_folder,
             share_media_export,
-            copy_media_image
+            copy_media_image,
+            get_mcp_status,
+            update_mcp_config,
+            rotate_mcp_token,
+            get_mcp_audit_logs,
+            clear_mcp_audit_logs,
+            deploy_mcp_cloudflare_relay
         ])
-        .run(tauri::generate_context!())
-        .expect("error while building tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if matches!(_event, tauri::RunEvent::Exit) {
+                if let Some(mcp_state) = _app.try_state::<mcp::McpRuntimeState>() {
+                    mcp_state.shutdown();
+                }
+            }
+        });
 }

@@ -122,6 +122,14 @@ export function ReviewWorkspace({
         })
     }, [loadDocs])
 
+    // Dengarkan pembaruan dokumen review dari tool tulis MCP Bridge
+    useEffect(() => {
+        if (!window.api?.onMcpDataChanged) return
+        return window.api.onMcpDataChanged(() => {
+            void loadDocs()
+        })
+    }, [loadDocs])
+
     const activeDoc = useMemo(
         () => docs.find((d) => d.id === activeId) ?? null,
         [docs, activeId]

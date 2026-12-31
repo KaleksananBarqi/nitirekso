@@ -65,3 +65,17 @@ _Avoid_: sesi UTC statis, heatmap jam biasa
 **Trade Atlas**:
 Visualisasi graf interaktif berbasis klaster lobe dan garis relasi untuk menelusuri keterkaitan antar-trade menurut siklus QT, tag, setup, emosi, atau urutan eksekusi.
 _Avoid_: network diagram, mind map trade, scatter plot biasa
+
+## Integrasi Agen Eksternal (MCP)
+
+**MCP Bridge**:
+Antarmuka Model Context Protocol bawaan desktop `nitirekso` yang memungkinkan agen AI eksternal membaca data jurnal atau memperbarui catatan review secara terkendali selama aplikasi aktif, dengan isolasi mutlak dari kredensial bursa dan kunci AI.
+_Avoid_: API publik, plugin cloud, akses database langsung
+
+**Managed Relay**:
+Pipa penerus koneksi WebSocket tanpa penyimpanan (*zero-storage*) yang di-deploy masing-masing pengguna di akun Cloudflare Workers Free Plan miliknya sendiri untuk menghubungkan `MCP Bridge` lokal ke harness AI di luar jaringan lokal saat aplikasi aktif, dan otomatis memutus akses begitu aplikasi ditutup.
+_Avoid_: cloud server jurnal, sync server, proxy permanen, shared relay bersama
+
+**Mode Privasi MCP**:
+Kebijakan penyamaran nominal modal, saldo, PnL, dan biaya transaksi pada respons `MCP Bridge` sehingga agen eksternal hanya melihat rasio R-multiple, harga pasar publik, grade eksekusi, emosi, dan teks jurnal.
+_Avoid_: enkripsi jurnal, hide UI balance

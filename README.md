@@ -145,6 +145,19 @@ Nama **nitirekso** berakar dari kearifan bahasa Jawa:
 
 ---
 
+## MCP Bridge (Integrasi Agen AI Lokal & Remote)
+
+**nitirekso** desktop menyertakan server Model Context Protocol (**`MCP Bridge`**) tertanam agar harness AI lokal (Antigravity, Cursor, Claude Desktop) maupun cloud luar LAN (Muse AI) dapat membaca jurnal trading dan membantu menyusun evaluasi tanpa terminal.
+
+- **Khusus Desktop:** Server MCP berjalan di dalam proses aplikasi desktop (`#[cfg]` desktop-only; tab **MCP / AI Bridge** tidak tampil di Android) dan hanya aktif selama aplikasi terbuka. Begitu aplikasi ditutup, koneksi otomatis terputus (`503 Offline`).
+- **2 Transport (Lokal & Remote Milik Pengguna):** Mendukung Streamable HTTP lokal di `http://127.0.0.1:47850/mcp` tanpa akun tambahan (beserta fallback `npx mcp-remote` untuk client `stdio`), serta **Managed Relay** zero-storage (`mcp-relay/`) yang di-deploy masing-masing pengguna ke akun Cloudflare Workers Free Plan pribadi (tidak ada server relay bersama milik developer).
+- **Jaminan Anti-Bocor Kredensial API CEX:** Modul `src-tauri/src/mcp/` diisolasi secara struktural dari modul kredensial bursa, kunci API AI, backup, dan **Vault Passphrase**. Token autentikasi MCP disimpan terenkripsi lokal per perangkat dan tidak pernah dikirim ke **Sync Vault**. Path `screenshotPath` juga selalu disamarkan menjadi boolean `hasScreenshot`.
+- **Mode Privasi Default `ON` (`R-Multiple Only`):** Nominal USD, ukuran posisi, fee, dan saldo akun disamarkan menjadi `null` secara bawaan agar hanya rasio dan `R-multiple` yang terkirim ke AI. Mode **Read-Only** juga aktif secara bawaan; jika izin tulis dinyalakan, agen hanya bisa memperbarui catatan jurnal dan dokumen review tanpa akses menghapus data atau mengubah angka eksekusi **Exchange Sync**.
+
+Panduan lengkap konfigurasi, daftar 10 tool, contoh prompt, troubleshooting, dan cara *self-host* relay gratis tersedia di [docs/guides/mcp-bridge.md](docs/guides/mcp-bridge.md). Untuk developer yang ingin menjalankan atau mendeploy relay Worker, lihat [mcp-relay/README.md](mcp-relay/README.md).
+
+---
+
 ## 🛠️ Panduan Menjalankan & Pengembangan
 
 ### Prasyarat

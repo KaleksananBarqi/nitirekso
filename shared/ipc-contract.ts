@@ -12,7 +12,7 @@ import type {
 /**
  * Kontrak IPC bersama untuk main process, preload, dan renderer.
  *
- * File ini HARUS bebas dari API Node/Electron — ikut ter-bundle ke renderer.
+ * File ini HARUS bebas dari API Node/Electron, karena ikut ter-bundle ke renderer.
  * Renderer tidak pernah meng-import apapun dari `electron/`
  * (batas keras di plans/01-ARCHITECTURE.md §2).
  */
@@ -84,7 +84,15 @@ export const IPC_CHANNELS = {
     btcKlines: 'btc:klines',
 
     // --- Utilitas Video (Remux fMP4 ke Standard MP4 +faststart) ---
-    videoRemuxMp4: 'video:remuxMp4'
+    videoRemuxMp4: 'video:remuxMp4',
+
+    // --- MCP / AI Bridge (Desktop-only) ---
+    mcpGetStatus: 'mcp:getStatus',
+    mcpUpdateConfig: 'mcp:updateConfig',
+    mcpRotateToken: 'mcp:rotateToken',
+    mcpGetAuditLogs: 'mcp:getAuditLogs',
+    mcpClearAuditLogs: 'mcp:clearAuditLogs',
+    mcpDeployCloudflareRelay: 'mcp:deployCloudflareRelay'
 } as const
 
 /** Exchange yang bisa disinkronkan. */
@@ -214,7 +222,7 @@ export interface CredentialStatusPayload {
  *
  * CATATAN KEAMANAN: kredensial hanya melewati IPC SATU ARAH dari renderer ke
  * main, saat user mengetiknya. Tidak ada jalur untuk membacanya kembali ke
- * renderer — yang dibaca kembali hanya `CredentialStatusPayload` (tanpa nilai).
+ * renderer: yang dibaca kembali hanya `CredentialStatusPayload` (tanpa nilai).
  */
 export interface CredentialSavePayload {
     exchange: SyncableExchange
@@ -527,6 +535,56 @@ export interface MediaExportFolderInfo {
     isSaf: boolean
 }
 
+// --- MCP / AI Bridge (Desktop-only) ---
+
+export type McpRelayState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'
+
+export interface McpStatus {
+    supported: boolean
+    localEnabled: boolean
+    localRunning: boolean
+    port: number
+    localEndpoint: string
+    remoteEnabled: boolean
+    relayState: McpRelayState
+    relayUrl: string
+    customRelayUrl: string | null
+    effectiveRelayUrl: string
+    relayId: string
+    remoteEndpoint: string
+    maskUsd: boolean
+    allowWrite: boolean
+    authToken: string
+    lastError: string | null
+}
+
+export interface UpdateMcpConfigPayload {
+    localEnabled?: boolean
+    port?: number
+    remoteEnabled?: boolean
+    customRelayUrl?: string | null
+    maskUsd?: boolean
+    allowWrite?: boolean
+}
+
+export interface McpAuditEntry {
+    timestampMs: number
+    source: 'local' | 'relay'
+    toolName: string
+    status: 'ok' | 'denied' | 'error'
+    durationMs: number
+    summary: string
+}
+
+export interface CloudflareDeployResult {
+    relayUrl: string
+    accountId: string
+    subdomain: string
+    updatedExisting: boolean
+    healthVerified: boolean
+    status: McpStatus
+}
+
 /** Bentuk `window.api` yang diekspos preload ke renderer. */
 export interface PreloadApi {
     getAppHealth(): Promise<AppHealth>
@@ -652,6 +710,16 @@ export interface PreloadApi {
     resetMediaExportFolder?: () => Promise<MutationResult<void>>
     shareMediaExport?: (fileName: string, mimeType: string, title: string, data: Uint8Array) => Promise<MutationResult<void>>
     copyMediaImage?: (fileName: string, mimeType: string, data: Uint8Array) => Promise<MutationResult<void>>
+
+    // --- MCP / AI Bridge (Desktop-only) ---
+    getMcpStatus(): Promise<McpStatus>
+    updateMcpConfig(payload: UpdateMcpConfigPayload): Promise<MutationResult<McpStatus>>
+    rotateMcpToken(): Promise<MutationResult<McpStatus>>
+    getMcpAuditLogs(): Promise<McpAuditEntry[]>
+    clearMcpAuditLogs(): Promise<MutationResult<void>>
+    deployMcpCloudflareRelay(apiToken: string): Promise<MutationResult<CloudflareDeployResult>>
+    onMcpDataChanged(callback: () => void): () => void
+    onMcpStatusChanged(callback: (status: McpStatus) => void): () => void
 }
 
 export interface BtcKlinePoint {

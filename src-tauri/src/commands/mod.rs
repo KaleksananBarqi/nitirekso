@@ -6,6 +6,7 @@ pub mod credentials;
 pub mod export;
 pub mod health;
 pub mod logging;
+pub mod mcp;
 pub mod media;
 pub mod reviews;
 pub mod screenshots;
